@@ -808,7 +808,7 @@ export default function AccordStage() {
               <button
                 type="submit"
                 disabled={processingSide !== null || !draftA.trim()}
-                className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink)] disabled:opacity-30"
+                className="shrink-0 whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink)] disabled:opacity-30"
               >
                 Send ↵
               </button>
@@ -946,7 +946,7 @@ export default function AccordStage() {
               <button
                 type="submit"
                 disabled={processingSide !== null || !draftB.trim()}
-                className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink)] disabled:opacity-30"
+                className="shrink-0 whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink)] disabled:opacity-30"
               >
                 Send ↵
               </button>

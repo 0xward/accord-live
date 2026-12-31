@@ -1,0 +1,94 @@
+{
+  "entities": {
+    "VerifiedAccord": {
+      "title": "Verified Bilingual Accord",
+      "description": "A locked bilingual negotiation agreement with calibrated risk scores before and after Dispute Guard resolution.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who archived this accord.",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "description": "Human-readable deal title.",
+          "maxLength": 140
+        },
+        "partyALang": {
+          "type": "string",
+          "description": "BCP-47 language code for Party A.",
+          "maxLength": 16,
+          "pattern": "^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,4})?$"
+        },
+        "partyBLang": {
+          "type": "string",
+          "description": "BCP-47 language code for Party B.",
+          "maxLength": 16,
+          "pattern": "^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,4})?$"
+        },
+        "scenarioId": {
+          "type": "string",
+          "description": "Optional identifier for the preset or custom room.",
+          "maxLength": 64
+        },
+        "summaryA": {
+          "type": "string",
+          "description": "Final verified summary in Party A's language.",
+          "maxLength": 2000
+        },
+        "summaryB": {
+          "type": "string",
+          "description": "Final verified summary in Party B's language.",
+          "maxLength": 2000
+        },
+        "termsCount": {
+          "type": "integer",
+          "description": "Total number of locked terms in the accord."
+        },
+        "ambiguitiesCaught": {
+          "type": "integer",
+          "description": "Number of translation ambiguities intercepted and resolved."
+        },
+        "riskBefore": {
+          "type": "number",
+          "description": "Peak calibrated misunderstanding probability before resolution (0 to 1)."
+        },
+        "riskAfter": {
+          "type": "number",
+          "description": "Residual calibrated misunderstanding probability after resolution (0 to 1)."
+        },
+        "termsJson": {
+          "type": "string",
+          "description": "JSON-serialized array of bilingual verified terms and guard audit trail.",
+          "maxLength": 24000
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO-8601 creation timestamp.",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "partyALang",
+        "partyBLang",
+        "summaryA",
+        "summaryB",
+        "termsCount",
+        "ambiguitiesCaught",
+        "riskBefore",
+        "riskAfter",
+        "termsJson",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/accords/{accordId}": {
+      "schema": "VerifiedAccord",
+      "description": "User-owned archive of verified bilingual accords."
+    }
+  }
+}

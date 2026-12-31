@@ -1,10 +1,10 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Loader2, ShieldAlert } from "lucide-react";
 import type { BilingualTerm } from "@/lib/types";
 
 interface DisputeGuardCardProps {
   term: BilingualTerm;
+  clauseIndex: number;
   partyALangLabel: string;
   partyBLangLabel: string;
   resolvingOptionId: string | null;
@@ -13,6 +13,7 @@ interface DisputeGuardCardProps {
 
 export default function DisputeGuardCard({
   term,
+  clauseIndex,
   partyALangLabel,
   partyBLangLabel,
   resolvingOptionId,
@@ -24,83 +25,71 @@ export default function DisputeGuardCard({
   const isResolved = Boolean(guard.resolvedOptionId);
   const riskPct = Math.round(guard.riskProbability * 100);
   const confPct = Math.round(guard.confidence * 100);
+  const clauseNum = String(clauseIndex + 1).padStart(2, "0");
 
   return (
     <article
-      className={`rounded-2xl border p-4 transition-all duration-300 ${
+      className={`clause-enter border-b border-[var(--rule)] py-6 transition-colors ${
         isResolved
-          ? "border-emerald-500/30 bg-emerald-950/20"
-          : "border-amber-400/45 bg-gradient-to-b from-amber-500/[0.11] to-amber-950/[0.14] shadow-[0_0_32px_rgba(245,158,11,0.12)]"
+          ? "bg-[var(--paper-verified)]/60"
+          : "border-l-2 border-l-[var(--vermilion)] bg-[var(--paper-redline)] pl-5 pr-4"
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          {isResolved ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-          ) : (
-            <ShieldAlert className="h-4 w-4 animate-pulse text-amber-300" />
-          )}
-          <span
-            className={`font-mono text-[11px] font-semibold uppercase tracking-[0.14em] ${
-              isResolved ? "text-emerald-300" : "text-amber-300"
-            }`}
-          >
-            {isResolved ? "Dispute Guard Resolved" : "Dispute Guard Intercepted"}
+      {/* Redline stamp header */}
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <div className="flex items-baseline gap-3">
+          <span className="font-mono text-xs text-[var(--ink-faint)] tabular">
+            §{clauseNum}
+          </span>
+          <span className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--vermilion)]">
+            {isResolved ? "Ambiguity Resolved" : "Redline Intercept · Ambiguity Caught"}
           </span>
         </div>
 
-        <div className="flex items-center gap-2 font-mono text-[11px]">
-          <span
-            className={`rounded-full px-2.5 py-0.5 ${
-              isResolved
-                ? "bg-emerald-500/15 text-emerald-300"
-                : "bg-amber-400/20 text-amber-200"
-            }`}
-          >
-            {isResolved ? "ALIGNED" : `P(ambiguity) ${riskPct}%`}
+        <div className="flex items-baseline gap-3 font-mono text-[11px] tabular">
+          <span className="font-semibold text-[var(--vermilion)]">
+            P(drift) = {riskPct}%
           </span>
-          {!isResolved && (
-            <span className="text-zinc-400">conf {confPct}%</span>
-          )}
+          <span className="text-[var(--ink-faint)]">conf {confPct}%</span>
         </div>
       </div>
 
-      {/* Bilingual Trap Comparison */}
-      <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-        <div className="rounded-xl border border-white/[0.06] bg-black/30 p-3">
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-emerald-300/80">
-            {partyALangLabel}
+      {/* Bilingual Drift Explanation */}
+      <div className="mt-4 grid gap-6 sm:grid-cols-2">
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
+            {partyALangLabel} · {term.category}
           </p>
-          <p className="mt-1 text-sm font-semibold text-stone-100">
+          <h3 className="mt-1 font-serif text-lg font-medium leading-snug text-[var(--ink)]">
             {guard.headlineA}
-          </p>
-          <p className="mt-1 text-xs leading-relaxed text-zinc-300">
+          </h3>
+          <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--ink-muted)]">
             {guard.whyA}
           </p>
         </div>
 
-        <div className="rounded-xl border border-white/[0.06] bg-black/30 p-3">
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-sky-300/80">
-            {partyBLangLabel}
+        <div className="border-t border-[var(--rule)] pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
+            {partyBLangLabel} · {term.category}
           </p>
-          <p className="mt-1 text-sm font-semibold text-stone-100">
+          <h3 className="mt-1 font-serif text-lg font-medium leading-snug text-[var(--ink)]">
             {guard.headlineB}
-          </p>
-          <p className="mt-1 text-xs leading-relaxed text-zinc-300">
+          </h3>
+          <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--ink-muted)]">
             {guard.whyB}
           </p>
         </div>
       </div>
 
-      {/* Concrete Resolution Choices */}
+      {/* Concrete Resolution Rows */}
       {!isResolved && guard.options.length > 0 && (
-        <div className="mt-3.5">
-          <p className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-amber-200/90">
-            <AlertTriangle className="h-3.5 w-3.5" />
-            Lock one explicit meaning in both languages to clear this risk:
+        <div className="mt-5 border-t border-[rgba(191,52,29,0.2)] pt-4">
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--vermilion)]">
+            Select the binding interpretation both parties agree to lock
           </p>
-          <div className="grid gap-2">
-            {guard.options.map((option) => {
+          <div className="mt-3 divide-y divide-[var(--rule)] border-y border-[var(--rule)] bg-[var(--paper-sheet)]">
+            {guard.options.map((option, idx) => {
+              const letter = idx === 0 ? "A" : "B";
               const busy = resolvingOptionId === `${term.id}:${option.id}`;
               return (
                 <button
@@ -108,24 +97,25 @@ export default function DisputeGuardCard({
                   type="button"
                   disabled={Boolean(resolvingOptionId)}
                   onClick={() => onResolve(term.id, option.id)}
-                  className="group flex w-full flex-col gap-1 rounded-xl border border-amber-300/25 bg-stone-950/75 p-3 text-left transition hover:border-amber-300/70 hover:bg-amber-400/[0.08] disabled:opacity-60"
+                  className="group grid w-full grid-cols-[28px_1fr_auto] items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[var(--paper-tint)] disabled:opacity-55"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-stone-100 group-hover:text-amber-100">
+                  <span className="mt-0.5 font-mono text-xs font-semibold text-[var(--ink-faint)] group-hover:text-[var(--vermilion)]">
+                    [{letter}]
+                  </span>
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium text-[var(--ink)]">
                       {option.labelB}
-                    </span>
-                    {busy ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />
-                    ) : (
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-amber-300/90">
-                        Lock term →
-                      </span>
-                    )}
+                    </p>
+                    <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
+                      {option.bindingDetailB}
+                    </p>
+                    <p className="font-serif text-[13px] italic text-[var(--ink-muted)]">
+                      {partyALangLabel}: {option.bindingDetailA}
+                    </p>
                   </div>
-                  <p className="text-[11px] text-zinc-300">{option.bindingDetailB}</p>
-                  <p className="border-t border-white/[0.06] pt-1 text-[11px] text-emerald-200/85">
-                    {partyALangLabel}: {option.bindingDetailA}
-                  </p>
+                  <span className="mt-0.5 font-mono text-[11px] uppercase tracking-wider text-[var(--ink)] underline decoration-[var(--rule-strong)] underline-offset-4 group-hover:text-[var(--vermilion)] group-hover:decoration-[var(--vermilion)]">
+                    {busy ? "Verifying…" : "Lock →"}
+                  </span>
                 </button>
               );
             })}

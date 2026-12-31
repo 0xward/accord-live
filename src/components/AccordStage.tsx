@@ -2,27 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
-import {
-  Activity,
-  Archive,
-  CheckCircle2,
-  ExternalLink,
-  FileCheck2,
-  KeyRound,
-  LogOut,
-  Mic,
-  MicOff,
-  Play,
-  RotateCcw,
-  Send,
-  ShieldAlert,
-  ShieldCheck,
-  Sparkles,
-  Users,
-  Volume2,
-  VolumeX,
-  X,
-} from "lucide-react";
 import AcousticRibbon from "./AcousticRibbon";
 import AccordMemoModal from "./AccordMemoModal";
 import DisputeGuardCard from "./DisputeGuardCard";
@@ -56,6 +35,18 @@ function langLabel(code: string): string {
 
 function makeRoomId(): string {
   return Math.random().toString(36).slice(2, 8).toUpperCase();
+}
+
+function formatClock(iso: string): string {
+  try {
+    return new Date(iso).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  } catch {
+    return "";
+  }
 }
 
 export default function AccordStage() {
@@ -95,7 +86,7 @@ export default function AccordStage() {
   const [resolvingKey, setResolvingKey] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
-  // Modals & Drawers
+  // Drawers & Modals
   const [memoOpen, setMemoOpen] = useState<boolean>(false);
   const [inviteOpen, setInviteOpen] = useState<boolean>(false);
   const [traceOpen, setTraceOpen] = useState<boolean>(false);
@@ -103,7 +94,7 @@ export default function AccordStage() {
   const [keyModalOpen, setKeyModalOpen] = useState<boolean>(false);
   const [signalsExpanded, setSignalsExpanded] = useState<boolean>(false);
 
-  // API key & server status
+  // API key & sync status
   const [serverKeyConfigured, setServerKeyConfigured] = useState<boolean | null>(null);
   const [customApiKey, setCustomApiKey] = useState<string>("");
   const [keyDraft, setKeyDraft] = useState<string>("");
@@ -125,7 +116,6 @@ export default function AccordStage() {
     [scenarioId],
   );
 
-  // Initialize room from URL query or generate fresh room ID
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const queryRoom = params.get("room");
@@ -155,7 +145,6 @@ export default function AccordStage() {
       });
   }, []);
 
-  // Subscribe to Firebase Auth & owner-scoped Firestore archive
   useEffect(() => {
     let unsubArchive: (() => void) | null = null;
     const unsubAuth = subscribeAuth((nextUser) => {
@@ -184,11 +173,9 @@ export default function AccordStage() {
     };
   }, []);
 
-  // Subscribe to two-device live room SSE updates
   useEffect(() => {
     if (!roomId) return;
     const es = new EventSource(`/api/rooms/${encodeURIComponent(roomId)}`);
-
     es.onopen = () => setRoomSyncConnected(true);
     es.onerror = () => setRoomSyncConnected(false);
     es.onmessage = (event) => {
@@ -216,10 +203,9 @@ export default function AccordStage() {
           suppressSyncRef.current = false;
         }, 120);
       } catch {
-        // Ignore malformed SSE packets.
+        // Ignore malformed packets.
       }
     };
-
     return () => {
       es.close();
       setRoomSyncConnected(false);
@@ -272,7 +258,7 @@ export default function AccordStage() {
   const ensureApiKeyAvailable = useCallback((): boolean => {
     if (serverKeyConfigured || customApiKey.trim().length >= 16) return true;
     setKeyModalOpen(true);
-    setErrorBanner("Connect a Gemini API key to run live translation and Dispute Guard.");
+    setErrorBanner("Connect a Gemini API key to activate live voice translation and Dispute Guard.");
     return false;
   }, [serverKeyConfigured, customApiKey]);
 
@@ -309,10 +295,7 @@ export default function AccordStage() {
             existingTranslatedText: params.existingTranslatedText,
             mode: params.mode,
             synthesizeAudio: voiceOutputEnabled && params.mode !== "live-voice",
-            priorUtterances: utterances.map((u) => ({
-              ...u,
-              audioBase64: undefined,
-            })),
+            priorUtterances: utterances.map((u) => ({ ...u, audioBase64: undefined })),
             existingTerms: terms,
           }),
         });
@@ -437,7 +420,7 @@ export default function AccordStage() {
         setLiveSide(null);
         setLiveStatus("idle");
         setErrorBanner(
-          `${message} You can continue seamlessly using the typed bar or Rehearsal turns.`,
+          `${message} You may continue seamlessly using the typed line or guided rehearsal.`,
         );
       },
     });
@@ -531,7 +514,7 @@ export default function AccordStage() {
 
     if (nextId === "custom") {
       setScenarioId("custom");
-      setTitle("Custom Cross-Language Negotiation");
+      setTitle("Untitled Bilateral Accord");
       setPartyAName("Party A");
       setPartyBName("Party B");
       return;
@@ -618,704 +601,596 @@ export default function AccordStage() {
     () => terms.filter((t) => t.status === "disputed" && t.guard && !t.guard.resolvedOptionId),
     [terms],
   );
-  const resolvedGuards = useMemo(
-    () => terms.filter((t) => t.guard?.resolvedOptionId),
-    [terms],
-  );
   const nextRehearsalTurn = activeScenario?.turns[rehearsalStep] ?? null;
   const currentRiskPct = audit ? Math.round(audit.overallRisk * 100) : 0;
   const peakRiskPct = Math.round(Math.max(peakRisk, audit?.overallRisk ?? 0) * 100);
+  const hasKey = Boolean(serverKeyConfigured || customApiKey);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#090B0E] text-stone-100">
-      {/* Studio Masthead Bar */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#090B0E]/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-300/30 bg-gradient-to-br from-amber-300/20 to-emerald-400/15">
-              <ShieldCheck className="h-4.5 w-4.5 text-amber-200" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-serif text-xl font-medium tracking-tight text-stone-50">
-                  AccordLive
-                </h1>
-                <span className="hidden rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-zinc-400 sm:inline">
-                  Room {roomId || "······"}
-                </span>
-              </div>
-              <p className="text-[11px] text-zinc-400">
-                Live cross-language negotiation table · Misunderstanding Guard
-              </p>
-            </div>
+    <div className="paper-grain flex min-h-screen flex-col text-[var(--ink)]">
+      {/* 1. Quiet Editorial Masthead — Zero Pill Clutter */}
+      <header className="border-b border-[var(--rule-strong)] bg-[var(--paper)]/90 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-baseline justify-between gap-x-8 gap-y-3 px-5 py-4 sm:px-8">
+          <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
+            <h1 className="font-serif text-[26px] font-medium tracking-[-0.025em] text-[var(--ink)]">
+              AccordLive
+            </h1>
+            <span className="hidden h-3.5 w-px bg-[var(--rule-strong)] sm:inline-block" />
+            <label className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
+                Dossier
+              </span>
+              <select
+                aria-label="Choose negotiation scenario"
+                value={scenarioId}
+                onChange={(e) => selectScenario(e.target.value)}
+                className="cursor-pointer border-b border-[var(--rule-strong)] bg-transparent py-0.5 pr-2 font-serif text-[15px] text-[var(--ink)] outline-none focus:border-[var(--ink)]"
+              >
+                {NEGOTIATION_SCENARIOS.map((sc) => (
+                  <option key={sc.id} value={sc.id} className="bg-[var(--paper-sheet)]">
+                    {sc.title} ({sc.partyALang.toUpperCase()} ⇄ {sc.partyBLang.toUpperCase()})
+                  </option>
+                ))}
+                <option value="custom" className="bg-[var(--paper-sheet)]">
+                  Blank Bilateral Table
+                </option>
+              </select>
+            </label>
           </div>
 
-          {/* Scenario Selector */}
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Choose negotiation scenario"
-              value={scenarioId}
-              onChange={(e) => selectScenario(e.target.value)}
-              className="rounded-xl border border-white/12 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-stone-100 outline-none transition hover:border-white/25 focus:border-amber-300/60"
-            >
-              {NEGOTIATION_SCENARIOS.map((sc) => (
-                <option key={sc.id} value={sc.id} className="bg-[#11151C] text-stone-100">
-                  {sc.title} ({sc.partyALang.toUpperCase()} ↔ {sc.partyBLang.toUpperCase()})
-                </option>
-              ))}
-              <option value="custom" className="bg-[#11151C] text-stone-100">
-                Blank Custom Room
-              </option>
-            </select>
-
+          <nav
+            aria-label="Table controls"
+            className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--ink-muted)]"
+          >
             <button
               type="button"
               onClick={() => setVoiceOutputEnabled((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs text-zinc-300 transition hover:border-white/25 hover:text-white"
-              title="Toggle translated voice playback"
+              className="transition hover:text-[var(--ink)]"
             >
-              {voiceOutputEnabled ? (
-                <Volume2 className="h-3.5 w-3.5 text-emerald-300" />
-              ) : (
-                <VolumeX className="h-3.5 w-3.5 text-zinc-500" />
-              )}
-              <span className="hidden md:inline">Voice</span>
+              Audio: {voiceOutputEnabled ? "On" : "Muted"}
             </button>
-
             <button
               type="button"
               onClick={() => setInviteOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs text-zinc-200 transition hover:border-sky-400/40 hover:text-white"
+              className="transition hover:text-[var(--ink)]"
             >
-              <Users className="h-3.5 w-3.5 text-sky-300" />
-              <span className="hidden sm:inline">2-Device</span>
+              Room {roomId || "······"}
             </button>
-
             <button
               type="button"
               onClick={() => setArchiveOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs text-zinc-200 transition hover:border-emerald-400/40 hover:text-white"
+              className="transition hover:text-[var(--ink)]"
             >
-              <Archive className="h-3.5 w-3.5 text-emerald-300" />
-              <span className="hidden sm:inline">Archive</span>
-              {archivedAccords.length > 0 && (
-                <span className="rounded-full bg-emerald-500/20 px-1.5 font-mono text-[10px] text-emerald-300">
-                  {archivedAccords.length}
-                </span>
-              )}
+              Archive{archivedAccords.length > 0 ? ` (${archivedAccords.length})` : ""}
             </button>
-
             <button
               type="button"
               onClick={() => setTraceOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs text-zinc-300 transition hover:border-white/25 hover:text-white"
+              className="transition hover:text-[var(--ink)]"
             >
-              <Activity className="h-3.5 w-3.5 text-amber-300" />
-              <span className="hidden lg:inline">Audit Trace</span>
+              Trace{telemetry.length > 0 ? ` [${telemetry.length}]` : ""}
             </button>
-
             <button
               type="button"
               onClick={() => setKeyModalOpen(true)}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs transition ${
-                serverKeyConfigured || customApiKey
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200 hover:border-emerald-400/60"
-                  : "border-amber-400/45 bg-amber-500/15 text-amber-200 hover:border-amber-300"
+              className={`underline underline-offset-4 transition ${
+                hasKey
+                  ? "text-[var(--forest)] decoration-[var(--forest)]/40 hover:decoration-[var(--forest)]"
+                  : "font-semibold text-[var(--vermilion)] decoration-[var(--vermilion)]"
               }`}
             >
-              <KeyRound className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">
-                {serverKeyConfigured ? "Key Ready" : customApiKey ? "Custom Key" : "API Key"}
-              </span>
+              {hasKey ? "API Key Ready" : "Connect API Key"}
             </button>
-          </div>
+          </nav>
         </div>
       </header>
 
-      {/* Error / Alert Banner */}
+      {/* Inline Alert Rule */}
       {errorBanner && (
         <div
           role="alert"
-          className="mx-auto mt-3 flex w-full max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6"
+          className="border-b border-[var(--vermilion)]/30 bg-[var(--paper-redline)]"
         >
-          <div className="flex w-full items-center justify-between gap-3 rounded-2xl border border-rose-500/35 bg-rose-950/35 px-4 py-2.5 text-xs text-rose-100">
+          <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-5 py-2.5 text-xs text-[var(--vermilion)] sm:px-8">
             <span>{errorBanner}</span>
             <button
               type="button"
               onClick={() => setErrorBanner(null)}
-              className="rounded-lg p-1 text-rose-300 hover:text-white"
-              aria-label="Dismiss error"
+              className="font-mono text-[10px] uppercase tracking-wider underline"
             >
-              <X className="h-3.5 w-3.5" />
+              Dismiss
             </button>
           </div>
         </div>
       )}
 
-      {/* Main Split-Table Negotiation Surface */}
-      <main className="mx-auto grid w-full max-w-[1480px] flex-1 gap-4 px-4 py-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(380px,1.25fr)_minmax(0,1fr)]">
-        {/* LEFT WING — PARTY A */}
-        <section
-          className={`flex flex-col rounded-3xl border bg-[#10141B]/90 p-4 transition ${
-            liveSide === "A"
-              ? "border-emerald-400/50 shadow-[0_0_40px_rgba(16,185,129,0.12)]"
-              : "border-white/[0.07]"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-emerald-300/90">
-                Party A · Seller / Host
-              </p>
-              <h2 className="font-serif text-lg font-medium text-stone-50">
-                {partyAName}
-              </h2>
-            </div>
-            <select
-              aria-label="Party A language"
-              value={partyALang}
-              onChange={(e) => setPartyALang(e.target.value)}
-              className="rounded-xl border border-white/10 bg-black/40 px-2.5 py-1 text-xs text-stone-200 outline-none focus:border-emerald-400/60"
-            >
-              {SUPPORTED_LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code} className="bg-[#11151C]">
-                  {l.nativeLabel}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="mt-3">
-            <AcousticRibbon
-              level={levelA}
-              active={liveSide === "A" || levelA > 0.05}
-              tone="emerald"
-              label={
-                liveSide === "A"
-                  ? liveStatus === "connecting"
-                    ? "Connecting..."
-                    : "Listening Live"
-                  : levelA > 0.05
-                    ? "Receiving Voice"
-                    : langLabel(partyALang)
-              }
-            />
-          </div>
-
-          {/* Speak Live Button */}
-          <div className="mt-3 flex items-center gap-2">
-            <button
-              type="button"
-              disabled={processingSide !== null || (liveSide === "B")}
-              onClick={() => void toggleLiveMic("A")}
-              className={`flex flex-1 items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition ${
-                liveSide === "A"
-                  ? "bg-rose-500 text-white hover:bg-rose-400"
-                  : "bg-emerald-400 text-stone-950 hover:bg-emerald-300 disabled:opacity-50"
-              }`}
-            >
-              {liveSide === "A" ? (
-                <>
-                  <MicOff className="h-4 w-4" />
-                  Stop & Translate to {langLabel(partyBLang)}
-                </>
-              ) : (
-                <>
-                  <Mic className="h-4 w-4" />
-                  Speak in {langLabel(partyALang)}
-                </>
-              )}
-            </button>
-          </div>
-
-          {liveSide === "A" && (liveInputTranscript || liveOutputTranscript) && (
-            <div className="mt-2.5 rounded-xl border border-emerald-400/25 bg-emerald-950/25 p-2.5 text-xs">
-              <p className="text-stone-100">{liveInputTranscript || "..."}</p>
-              {liveOutputTranscript && (
-                <p className="mt-1 text-sky-200/85">→ {liveOutputTranscript}</p>
-              )}
-            </div>
-          )}
-
-          {/* Party A Utterance Stream */}
-          <div className="mt-4 flex-1 space-y-2.5 overflow-y-auto pr-1" style={{ maxHeight: "48vh" }}>
-            {utterances.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/[0.08] p-4 text-xs leading-relaxed text-zinc-400">
-                <p className="font-medium text-stone-200">
-                  {activeScenario ? activeScenario.subtitle : "Ready for live speech"}
-                </p>
-                <p className="mt-1.5">
-                  {activeScenario
-                    ? activeScenario.context
-                    : "Click Speak to stream real-time voice-replicated translation, or type a proposal below."}
-                </p>
-              </div>
-            ) : (
-              utterances.map((u) => {
-                const isOwn = u.side === "A";
-                const textInPartyALang = isOwn ? u.originalText : u.translatedText;
-                const secondary = isOwn ? u.translatedText : u.originalText;
-                return (
-                  <div
-                    key={u.id}
-                    className={`rounded-2xl border p-3 text-xs leading-relaxed ${
-                      isOwn
-                        ? "border-emerald-400/20 bg-emerald-500/[0.07] text-stone-100"
-                        : "border-white/[0.06] bg-white/[0.025] text-stone-200"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-                      <span className={isOwn ? "text-emerald-300" : "text-sky-300"}>
-                        {isOwn ? `${partyAName} (Spoken)` : `${partyBName} (Interpreted)`}
-                      </span>
-                      <span>{u.mode === "live-voice" ? "LIVE VOICE" : "RUNTIME"}</span>
-                    </div>
-                    <p className="mt-1.5 text-[13px] text-stone-100">{textInPartyALang}</p>
-                    <p className="mt-1.5 border-t border-white/[0.06] pt-1.5 text-[11px] text-zinc-400">
-                      {isOwn ? `${langLabel(partyBLang)}: ` : `Original: `}
-                      {secondary}
-                    </p>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          {/* Quick Type Bar for Party A */}
-          <form
-            className="mt-3 flex items-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!draftA.trim()) return;
-              const text = draftA;
-              setDraftA("");
-              void submitTurn({ side: "A", text, mode: "typed" });
-            }}
-          >
-            <input
-              value={draftA}
-              onChange={(e) => setDraftA(e.target.value)}
-              disabled={processingSide !== null}
-              placeholder={`Type in ${langLabel(partyALang)}...`}
-              className="flex-1 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs text-stone-100 placeholder:text-zinc-500 outline-none focus:border-emerald-400/50"
-            />
-            <button
-              type="submit"
-              disabled={processingSide !== null || !draftA.trim()}
-              className="rounded-xl border border-white/10 bg-white/[0.06] p-2 text-stone-200 transition hover:bg-white/15 disabled:opacity-40"
-              aria-label="Send Party A statement"
-            >
-              <Send className="h-3.5 w-3.5" />
-            </button>
-          </form>
-        </section>
-
-        {/* CENTER STAGE — THE LIVING ACCORD STRIP & DISPUTE GUARD */}
-        <section className="flex flex-col rounded-3xl border border-white/[0.09] bg-[#12161F] p-4 shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
-          {/* Calibrated Risk Horizon */}
-          <div className="rounded-2xl border border-white/[0.07] bg-black/35 p-3.5">
-            <div className="flex items-center justify-between gap-2">
+      {/* 2. Full-Width Braun-Inspired Acoustic Interpreter Console */}
+      <section
+        aria-label="Live Voice Interpreter Console"
+        className="border-b border-[var(--rule-strong)] bg-[var(--paper-sheet)]"
+      >
+        <div className="mx-auto grid max-w-[1440px] divide-y divide-[var(--rule)] lg:grid-cols-[1fr_196px_1fr] lg:divide-x lg:divide-y-0">
+          {/* PARTY A ACOUSTIC DECK */}
+          <div className="px-5 py-5 sm:px-8">
+            <div className="flex items-baseline justify-between gap-3">
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-400">
-                  Calibrated Misunderstanding Risk
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
+                  Side A · Origin
                 </p>
-                <div className="mt-0.5 flex items-baseline gap-2">
-                  <span
-                    className={`font-mono text-2xl font-semibold ${
-                      !audit
-                        ? "text-zinc-500"
-                        : currentRiskPct >= 60
-                          ? "text-amber-300"
-                          : currentRiskPct >= 35
-                            ? "text-sky-300"
-                            : "text-emerald-300"
-                    }`}
-                  >
-                    {audit ? `${currentRiskPct}%` : "—"}
-                  </span>
-                  {audit && peakRiskPct > currentRiskPct + 8 && (
-                    <span className="font-mono text-[11px] text-emerald-300">
-                      ↓ from {peakRiskPct}% peak
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="text-right">
-                <p className="text-xs font-semibold text-stone-100">
-                  {audit ? audit.readinessLabel : "Awaiting First Turn"}
+                <p className="font-serif text-lg font-medium text-[var(--ink)]">
+                  {partyAName}
                 </p>
-                <button
-                  type="button"
-                  disabled={!audit}
-                  onClick={() => setSignalsExpanded((v) => !v)}
-                  className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400 underline-offset-4 hover:text-stone-200 hover:underline disabled:no-underline disabled:opacity-50"
-                >
-                  {audit
-                    ? signalsExpanded
-                      ? "Hide 5 calibrated signals"
-                      : `Readiness ${audit.readinessScore}/5 · Inspect signals`
-                    : "Zero-output calibrated audit"}
-                </button>
               </div>
-            </div>
-
-            {/* Smooth Risk Horizon Bar */}
-            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
-              <div
-                className={`h-full rounded-full transition-all duration-700 ${
-                  currentRiskPct >= 60
-                    ? "bg-gradient-to-r from-amber-400 to-rose-400"
-                    : currentRiskPct >= 35
-                      ? "bg-gradient-to-r from-sky-400 to-amber-300"
-                      : "bg-gradient-to-r from-emerald-400 to-teal-300"
-                }`}
-                style={{ width: `${audit ? Math.max(4, currentRiskPct) : 0}%` }}
-              />
-            </div>
-
-            {/* Expandable Calibrated Probability Signals */}
-            {signalsExpanded && audit && (
-              <div className="mt-3 space-y-1.5 border-t border-white/[0.07] pt-3">
-                {audit.signals.map((sig) => (
-                  <div
-                    key={sig.key}
-                    className="flex items-center justify-between gap-2 text-[11px]"
-                  >
-                    <span className="text-zinc-300">{sig.label}</span>
-                    <div className="flex items-center gap-2 font-mono">
-                      <span
-                        className={
-                          sig.triggered ? "text-amber-300" : "text-emerald-300/90"
-                        }
-                      >
-                        P={Math.round(sig.probability * 100)}%
-                      </span>
-                      <span className="text-[10px] text-zinc-500">
-                        (c={Math.round(sig.confidence * 100)}%)
-                      </span>
-                    </div>
-                  </div>
+              <select
+                aria-label="Party A language"
+                value={partyALang}
+                onChange={(e) => setPartyALang(e.target.value)}
+                className="cursor-pointer border-b border-[var(--rule-strong)] bg-transparent py-0.5 font-mono text-xs text-[var(--ink)] outline-none"
+              >
+                {SUPPORTED_LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code} className="bg-[var(--paper-sheet)]">
+                    {l.nativeLabel}
+                  </option>
                 ))}
-              </div>
-            )}
-          </div>
+              </select>
+            </div>
 
-          {/* Living Accord Cards & Dispute Guard */}
-          <div
-            className="mt-4 flex-1 space-y-3 overflow-y-auto pr-1"
-            style={{ maxHeight: "52vh" }}
-          >
-            {processingSide && (
-              <div className="flex items-center gap-2.5 rounded-2xl border border-amber-300/25 bg-amber-400/[0.06] px-4 py-3 text-xs text-amber-100">
-                <Sparkles className="h-4 w-4 animate-pulse text-amber-300" />
-                Compiling bilingual terms & running calibrated misunderstanding audit…
-              </div>
-            )}
-
-            {/* Active Dispute Guards pinned first */}
-            {activeGuards.map((term) => (
-              <DisputeGuardCard
-                key={term.id}
-                term={term}
-                partyALangLabel={langLabel(partyALang)}
-                partyBLangLabel={langLabel(partyBLang)}
-                resolvingOptionId={resolvingKey}
-                onResolve={handleResolveGuard}
-              />
-            ))}
-
-            {/* Bilingual Term Chips */}
-            {terms.length === 0 && !processingSide ? (
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.08] px-6 py-10 text-center">
-                <ShieldAlert className="h-7 w-7 text-amber-300/70" />
-                <h3 className="mt-3 font-serif text-lg text-stone-100">
-                  The Living Accord Table
-                </h3>
-                <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-zinc-400">
-                  As either party speaks, binding obligations appear here side by
-                  side in both languages. Any hidden translation trap triggers
-                  Dispute Guard before you agree.
-                </p>
-                {nextRehearsalTurn && (
-                  <button
-                    type="button"
-                    onClick={() => void playNextRehearsalTurn()}
-                    className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-amber-300 px-5 py-2.5 text-xs font-semibold text-stone-950 shadow-[0_0_24px_rgba(251,191,36,0.25)] transition hover:bg-amber-200"
-                  >
-                    <Play className="h-3.5 w-3.5 fill-current" />
-                    Start Rehearsal · Play Turn 1 ({nextRehearsalTurn.speakerName})
-                  </button>
+            <div className="mt-3.5 flex items-center gap-4">
+              {/* Tactile Hardware Record Switch */}
+              <button
+                type="button"
+                disabled={processingSide !== null || liveSide === "B"}
+                onClick={() => void toggleLiveMic("A")}
+                aria-label={
+                  liveSide === "A"
+                    ? `Stop speaking and translate to ${langLabel(partyBLang)}`
+                    : `Speak in ${langLabel(partyALang)}`
+                }
+                className={`group relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border transition disabled:opacity-40 ${
+                  liveSide === "A"
+                    ? "recording-pulse border-[var(--vermilion)] bg-[var(--vermilion)] text-[var(--paper-sheet)]"
+                    : "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper-sheet)] hover:bg-[#2c2a26]"
+                }`}
+              >
+                {liveSide === "A" ? (
+                  <span className="h-3.5 w-3.5 bg-[var(--paper-sheet)]" />
+                ) : (
+                  <span className="h-3.5 w-3.5 rounded-full bg-[var(--vermilion)] transition-transform group-hover:scale-110" />
                 )}
+              </button>
+
+              <div className="min-w-0 flex-1">
+                <AcousticRibbon
+                  level={levelA}
+                  active={liveSide === "A" || levelA > 0.05}
+                  accent={liveSide === "A" ? "vermilion" : "ink"}
+                  statusLabel={
+                    liveSide === "A"
+                      ? liveStatus === "connecting"
+                        ? "Connecting"
+                        : "Recording Live"
+                      : levelA > 0.05
+                        ? "Voice Incoming"
+                        : `Speak ${langLabel(partyALang)}`
+                  }
+                />
               </div>
-            ) : (
-              <div className="space-y-2.5">
-                {terms
-                  .filter((t) => !activeGuards.some((g) => g.id === t.id))
-                  .map((term) => (
-                    <article
-                      key={term.id}
-                      className={`rounded-2xl border p-3.5 transition ${
-                        term.status === "locked"
-                          ? "border-emerald-500/30 bg-emerald-950/[0.16]"
-                          : "border-white/[0.07] bg-white/[0.025]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-400">
-                          {term.category}
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] uppercase ${
-                            term.status === "locked"
-                              ? "bg-emerald-500/15 text-emerald-300"
-                              : "bg-white/10 text-zinc-300"
-                          }`}
-                        >
-                          {term.status === "locked" && (
-                            <CheckCircle2 className="h-3 w-3" />
-                          )}
-                          {term.status}
-                        </span>
-                      </div>
+            </div>
 
-                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                        <div>
-                          <p className="text-[11px] font-semibold text-emerald-200/90">
-                            {term.titleA}
-                          </p>
-                          <p className="mt-0.5 text-xs leading-relaxed text-stone-200">
-                            {term.valueA}
-                          </p>
-                        </div>
-                        <div className="border-t border-white/[0.06] pt-2 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0">
-                          <p className="text-[11px] font-semibold text-sky-200/90">
-                            {term.titleB}
-                          </p>
-                          <p className="mt-0.5 text-xs leading-relaxed text-stone-200">
-                            {term.valueB}
-                          </p>
-                        </div>
-                      </div>
-                    </article>
-                  ))}
-
-                {resolvedGuards.length > 0 && (
-                  <p className="px-1 font-mono text-[10px] uppercase tracking-[0.14em] text-emerald-300/80">
-                    ✓ {resolvedGuards.length} ambiguity trap
-                    {resolvedGuards.length > 1 ? "s" : ""} intercepted & locked
+            {liveSide === "A" && (liveInputTranscript || liveOutputTranscript) && (
+              <div className="mt-3 border-l-2 border-[var(--vermilion)] pl-3 text-xs">
+                <p className="text-[var(--ink)]">{liveInputTranscript || "Listening…"}</p>
+                {liveOutputTranscript && (
+                  <p className="mt-0.5 font-serif italic text-[var(--ink-muted)]">
+                    → {liveOutputTranscript}
                   </p>
                 )}
               </div>
             )}
-          </div>
 
-          {/* Center Footer Controls */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-3.5">
-            <button
-              type="button"
-              onClick={() => selectScenario(scenarioId)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 px-3 py-2 text-xs text-zinc-300 transition hover:border-white/25 hover:text-white"
+            <form
+              className="mt-3.5 flex items-center gap-2 border-b border-[var(--rule)] pb-1 focus-within:border-[var(--ink)]"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!draftA.trim()) return;
+                const text = draftA;
+                setDraftA("");
+                void submitTurn({ side: "A", text, mode: "typed" });
+              }}
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset
-            </button>
-
-            <button
-              type="button"
-              disabled={terms.length === 0}
-              onClick={() => setMemoOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-stone-100 px-4 py-2 text-xs font-semibold text-stone-950 transition hover:bg-white disabled:opacity-40"
-            >
-              <FileCheck2 className="h-4 w-4" />
-              {activeGuards.length > 0
-                ? `Review Memo (${activeGuards.length} guard open)`
-                : "Lock & Export Verified Accord"}
-            </button>
-          </div>
-        </section>
-
-        {/* RIGHT WING — PARTY B */}
-        <section
-          className={`flex flex-col rounded-3xl border bg-[#10141B]/90 p-4 transition ${
-            liveSide === "B"
-              ? "border-sky-400/50 shadow-[0_0_40px_rgba(56,189,248,0.12)]"
-              : "border-white/[0.07]"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-sky-300/90">
-                Party B · Buyer / Client
-              </p>
-              <h2 className="font-serif text-lg font-medium text-stone-50">
-                {partyBName}
-              </h2>
-            </div>
-            <select
-              aria-label="Party B language"
-              value={partyBLang}
-              onChange={(e) => setPartyBLang(e.target.value)}
-              className="rounded-xl border border-white/10 bg-black/40 px-2.5 py-1 text-xs text-stone-200 outline-none focus:border-sky-400/60"
-            >
-              {SUPPORTED_LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code} className="bg-[#11151C]">
-                  {l.nativeLabel}
-                </option>
-              ))}
-            </select>
+              <input
+                value={draftA}
+                onChange={(e) => setDraftA(e.target.value)}
+                disabled={processingSide !== null}
+                placeholder={`Speak with button or enter a line in ${langLabel(partyALang)}…`}
+                className="w-full bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-faint)] outline-none"
+              />
+              <button
+                type="submit"
+                disabled={processingSide !== null || !draftA.trim()}
+                className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink)] disabled:opacity-30"
+              >
+                Send ↵
+              </button>
+            </form>
           </div>
 
-          <div className="mt-3">
-            <AcousticRibbon
-              level={levelB}
-              active={liveSide === "B" || levelB > 0.05}
-              tone="sky"
-              label={
-                liveSide === "B"
-                  ? liveStatus === "connecting"
-                    ? "Connecting..."
-                    : "Listening Live"
-                  : levelB > 0.05
-                    ? "Translated Voice"
-                    : langLabel(partyBLang)
-              }
-            />
-          </div>
-
-          <div className="mt-3 flex items-center gap-2">
-            <button
-              type="button"
-              disabled={processingSide !== null || liveSide === "A"}
-              onClick={() => void toggleLiveMic("B")}
-              className={`flex flex-1 items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition ${
-                liveSide === "B"
-                  ? "bg-rose-500 text-white hover:bg-rose-400"
-                  : "bg-sky-400 text-stone-950 hover:bg-sky-300 disabled:opacity-50"
+          {/* CENTER CALIBRATED RISK DIAL */}
+          <div className="flex flex-col items-center justify-center bg-[var(--paper-tint)]/65 px-5 py-4 text-center">
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
+              Drift Risk
+            </p>
+            <p
+              className={`mt-1 font-mono text-3xl font-medium tracking-tight tabular ${
+                !audit
+                  ? "text-[var(--ink-faint)]"
+                  : currentRiskPct >= 58
+                    ? "text-[var(--vermilion)]"
+                    : "text-[var(--forest)]"
               }`}
             >
-              {liveSide === "B" ? (
-                <>
-                  <MicOff className="h-4 w-4" />
-                  Stop & Translate to {langLabel(partyALang)}
-                </>
-              ) : (
-                <>
-                  <Mic className="h-4 w-4" />
-                  Speak in {langLabel(partyBLang)}
-                </>
-              )}
-            </button>
+              {audit ? `${currentRiskPct}%` : "——"}
+            </p>
+            <p className="mt-1 font-serif text-xs italic text-[var(--ink-muted)]">
+              {audit
+                ? peakRiskPct > currentRiskPct + 8
+                  ? `down from ${peakRiskPct}% peak`
+                  : audit.readinessLabel
+                : `${partyALang.toUpperCase()} ⇄ ${partyBLang.toUpperCase()}`}
+            </p>
+            {audit && (
+              <button
+                type="button"
+                onClick={() => setSignalsExpanded((v) => !v)}
+                className="mt-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink)] underline decoration-[var(--rule-strong)] underline-offset-4 hover:decoration-[var(--ink)]"
+              >
+                {signalsExpanded ? "Hide Matrix" : "5 Signals ▾"}
+              </button>
+            )}
           </div>
 
-          {liveSide === "B" && (liveInputTranscript || liveOutputTranscript) && (
-            <div className="mt-2.5 rounded-xl border border-sky-400/25 bg-sky-950/25 p-2.5 text-xs">
-              <p className="text-stone-100">{liveInputTranscript || "..."}</p>
-              {liveOutputTranscript && (
-                <p className="mt-1 text-emerald-200/85">→ {liveOutputTranscript}</p>
-              )}
+          {/* PARTY B ACOUSTIC DECK */}
+          <div className="px-5 py-5 sm:px-8">
+            <div className="flex items-baseline justify-between gap-3">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
+                  Side B · Counterparty
+                </p>
+                <p className="font-serif text-lg font-medium text-[var(--ink)]">
+                  {partyBName}
+                </p>
+              </div>
+              <select
+                aria-label="Party B language"
+                value={partyBLang}
+                onChange={(e) => setPartyBLang(e.target.value)}
+                className="cursor-pointer border-b border-[var(--rule-strong)] bg-transparent py-0.5 font-mono text-xs text-[var(--ink)] outline-none"
+              >
+                {SUPPORTED_LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code} className="bg-[var(--paper-sheet)]">
+                    {l.nativeLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="mt-3.5 flex items-center gap-4">
+              <button
+                type="button"
+                disabled={processingSide !== null || liveSide === "A"}
+                onClick={() => void toggleLiveMic("B")}
+                aria-label={
+                  liveSide === "B"
+                    ? `Stop speaking and translate to ${langLabel(partyALang)}`
+                    : `Speak in ${langLabel(partyBLang)}`
+                }
+                className={`group relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border transition disabled:opacity-40 ${
+                  liveSide === "B"
+                    ? "recording-pulse border-[var(--vermilion)] bg-[var(--vermilion)] text-[var(--paper-sheet)]"
+                    : "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper-sheet)] hover:bg-[#2c2a26]"
+                }`}
+              >
+                {liveSide === "B" ? (
+                  <span className="h-3.5 w-3.5 bg-[var(--paper-sheet)]" />
+                ) : (
+                  <span className="h-3.5 w-3.5 rounded-full bg-[var(--vermilion)] transition-transform group-hover:scale-110" />
+                )}
+              </button>
+
+              <div className="min-w-0 flex-1">
+                <AcousticRibbon
+                  level={levelB}
+                  active={liveSide === "B" || levelB > 0.05}
+                  accent={liveSide === "B" ? "vermilion" : levelB > 0.05 ? "forest" : "ink"}
+                  statusLabel={
+                    liveSide === "B"
+                      ? liveStatus === "connecting"
+                        ? "Connecting"
+                        : "Recording Live"
+                      : levelB > 0.05
+                        ? "Translated Voice"
+                        : `Speak ${langLabel(partyBLang)}`
+                  }
+                />
+              </div>
+            </div>
+
+            {liveSide === "B" && (liveInputTranscript || liveOutputTranscript) && (
+              <div className="mt-3 border-l-2 border-[var(--vermilion)] pl-3 text-xs">
+                <p className="text-[var(--ink)]">{liveInputTranscript || "Listening…"}</p>
+                {liveOutputTranscript && (
+                  <p className="mt-0.5 font-serif italic text-[var(--ink-muted)]">
+                    → {liveOutputTranscript}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <form
+              className="mt-3.5 flex items-center gap-2 border-b border-[var(--rule)] pb-1 focus-within:border-[var(--ink)]"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!draftB.trim()) return;
+                const text = draftB;
+                setDraftB("");
+                void submitTurn({ side: "B", text, mode: "typed" });
+              }}
+            >
+              <input
+                value={draftB}
+                onChange={(e) => setDraftB(e.target.value)}
+                disabled={processingSide !== null}
+                placeholder={`Speak with button or enter a line in ${langLabel(partyBLang)}…`}
+                className="w-full bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-faint)] outline-none"
+              />
+              <button
+                type="submit"
+                disabled={processingSide !== null || !draftB.trim()}
+                className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink)] disabled:opacity-30"
+              >
+                Send ↵
+              </button>
+            </form>
+          </div>
+        </div>
+
+        {/* Expandable Calibrated Signal Strip (inline inside console, zero dashboard cards) */}
+        {signalsExpanded && audit && (
+          <div className="border-t border-[var(--rule)] bg-[var(--paper-tint)]/55">
+            <div className="mx-auto grid max-w-[1440px] gap-4 px-5 py-3.5 sm:grid-cols-5 sm:px-8">
+              {audit.signals.map((sig) => (
+                <div key={sig.key} className="space-y-0.5">
+                  <p className="text-[11px] font-medium text-[var(--ink)]">{sig.label}</p>
+                  <p className="font-mono text-xs tabular">
+                    <span
+                      className={
+                        sig.triggered
+                          ? "font-semibold text-[var(--vermilion)]"
+                          : "text-[var(--forest)]"
+                      }
+                    >
+                      P={Math.round(sig.probability * 100)}%
+                    </span>
+                    <span className="ml-2 text-[10px] text-[var(--ink-faint)]">
+                      c={Math.round(sig.confidence * 100)}%
+                    </span>
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 3. Asymmetric Editorial Body: Living Bilingual Accord Sheet (64%) + Spoken Marginalia (36%) */}
+      <main className="mx-auto grid w-full max-w-[1440px] flex-1 lg:grid-cols-[minmax(0,1.75fr)_minmax(320px,1fr)]">
+        {/* HERO LEFT/CENTER — THE LIVING BILINGUAL ACCORD SHEET */}
+        <section className="flex flex-col border-b border-[var(--rule-strong)] bg-[var(--paper-sheet)] px-5 py-7 sm:px-10 lg:border-b-0 lg:border-r">
+          {/* Document Masthead */}
+          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--rule-strong)] pb-5">
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ink-faint)]">
+                Living Bilateral Accord · {langLabel(partyALang)} / {langLabel(partyBLang)}
+              </p>
+              <h2 className="mt-1.5 font-serif text-3xl font-normal tracking-[-0.02em] text-[var(--ink)] sm:text-[34px]">
+                {title}
+              </h2>
+            </div>
+
+            <div className="flex items-center gap-4 font-mono text-[11px]">
+              <button
+                type="button"
+                onClick={() => selectScenario(scenarioId)}
+                className="uppercase tracking-[0.12em] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                disabled={terms.length === 0}
+                onClick={() => setMemoOpen(true)}
+                className="bg-[var(--ink)] px-4 py-2 uppercase tracking-[0.12em] text-[var(--paper-sheet)] transition hover:bg-[#2c2a26] disabled:opacity-35"
+              >
+                {activeGuards.length > 0
+                  ? `Review (${activeGuards.length} Redline)`
+                  : "Export Verified Accord →"}
+              </button>
+            </div>
+          </div>
+
+          {/* Guided Rehearsal Cue — Clean Inline Editorial Strip (Not a Floating Bar!) */}
+          {activeScenario && nextRehearsalTurn && (
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border border-[var(--rule-strong)] bg-[var(--paper)] px-5 py-3.5">
+              <div className="min-w-0 flex-1">
+                <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-[var(--ink-muted)]">
+                  Rehearsal Cue {rehearsalStep + 1} of {activeScenario.turns.length} ·{" "}
+                  {nextRehearsalTurn.speakerName} ({nextRehearsalTurn.side === "A" ? partyALang.toUpperCase() : partyBLang.toUpperCase()})
+                </p>
+                <p className="mt-1 font-serif text-[15px] italic text-[var(--ink)]">
+                  “{nextRehearsalTurn.text}”
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={processingSide !== null || liveSide !== null}
+                onClick={() => void playNextRehearsalTurn()}
+                className="shrink-0 border border-[var(--ink)] bg-[var(--ink)] px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--paper-sheet)] transition hover:bg-transparent hover:text-[var(--ink)] disabled:opacity-45"
+              >
+                {processingSide ? "Interpreting…" : `Play Turn ${rehearsalStep + 1} →`}
+              </button>
             </div>
           )}
 
-          {/* Party B Utterance Stream */}
-          <div className="mt-4 flex-1 space-y-2.5 overflow-y-auto pr-1" style={{ maxHeight: "48vh" }}>
-            {utterances.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/[0.08] p-4 text-xs leading-relaxed text-zinc-400">
-                <p className="font-medium text-stone-200">
-                  Real-time interpreted feed ({langLabel(partyBLang)})
+          {/* Live Processing Line */}
+          {processingSide && (
+            <div className="mt-4 border-b border-[var(--rule)] py-3 font-mono text-xs text-[var(--ink-muted)]">
+              ● Interpreting Side {processingSide}, typesetting bilingual clauses, and calibrating misunderstanding probabilities…
+            </div>
+          )}
+
+          {/* Column Headers for the Treaty */}
+          {terms.length > 0 && (
+            <div className="mt-6 grid grid-cols-2 border-b border-[var(--rule-strong)] pb-2.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
+              <span>{langLabel(partyALang)} · {partyAName}</span>
+              <span className="sm:pl-6">{langLabel(partyBLang)} · {partyBName}</span>
+            </div>
+          )}
+
+          {/* Clauses + Inline Vermilion Redlines */}
+          <div className="flex-1">
+            {terms.length === 0 && !processingSide ? (
+              <div className="py-14">
+                <p className="max-w-xl font-serif text-2xl font-normal leading-snug text-[var(--ink)]">
+                  Speak in your own language. Every binding commitment is typeset
+                  here in both languages—and any hidden translation trap is
+                  redlined before either side agrees.
                 </p>
-                <p className="mt-1.5">
-                  Everything {partyAName} says in {langLabel(partyALang)} arrives
-                  here in {langLabel(partyBLang)} with preserved vocal timbre and
-                  verified deal terms.
-                </p>
+                {activeScenario && (
+                  <p className="mt-4 max-w-xl text-sm leading-relaxed text-[var(--ink-muted)]">
+                    <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--ink)]">
+                      Active Dossier:{" "}
+                    </span>
+                    {activeScenario.context}
+                  </p>
+                )}
               </div>
             ) : (
-              utterances.map((u) => {
-                const isOwn = u.side === "B";
-                const textInPartyBLang = isOwn ? u.originalText : u.translatedText;
-                const secondary = isOwn ? u.translatedText : u.originalText;
+              <div>
+                {/* Active Redlines First */}
+                {activeGuards.map((term, idx) => (
+                  <DisputeGuardCard
+                    key={term.id}
+                    term={term}
+                    clauseIndex={idx}
+                    partyALangLabel={langLabel(partyALang)}
+                    partyBLangLabel={langLabel(partyBLang)}
+                    resolvingOptionId={resolvingKey}
+                    onResolve={handleResolveGuard}
+                  />
+                ))}
+
+                {/* Clean Hairline Bilingual Clause Rows */}
+                {terms
+                  .filter((t) => !activeGuards.some((g) => g.id === t.id))
+                  .map((term, idx) => {
+                    const num = String(activeGuards.length + idx + 1).padStart(2, "0");
+                    const isLocked = term.status === "locked";
+                    return (
+                      <article
+                        key={term.id}
+                        className={`clause-enter grid gap-5 border-b border-[var(--rule)] py-5 sm:grid-cols-2 ${
+                          isLocked ? "bg-[var(--paper-verified)]/55 px-3 -mx-3" : ""
+                        }`}
+                      >
+                        <div className="pr-2">
+                          <div className="flex items-baseline gap-2.5">
+                            <span className="font-mono text-[11px] text-[var(--ink-faint)] tabular">
+                              §{num}
+                            </span>
+                            <h3 className="font-serif text-[17px] font-medium text-[var(--ink)]">
+                              {term.titleA}
+                            </h3>
+                          </div>
+                          <p className="mt-1.5 pl-7 text-[13.5px] leading-relaxed text-[var(--ink-muted)]">
+                            {term.valueA}
+                          </p>
+                        </div>
+
+                        <div className="border-t border-[var(--rule)] pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <h3 className="font-serif text-[17px] font-medium text-[var(--ink)]">
+                              {term.titleB}
+                            </h3>
+                            <span
+                              className={`font-mono text-[10px] uppercase tracking-[0.14em] ${
+                                isLocked
+                                  ? "font-semibold text-[var(--forest)]"
+                                  : "text-[var(--ink-faint)]"
+                              }`}
+                            >
+                              {isLocked ? "Locked ✓" : term.category}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 text-[13.5px] leading-relaxed text-[var(--ink-muted)]">
+                            {term.valueB}
+                          </p>
+                        </div>
+                      </article>
+                    );
+                  })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* RIGHT MARGIN — CHRONOLOGICAL SPOKEN MARGINALIA */}
+        <aside className="flex flex-col px-5 py-7 sm:px-8">
+          <div className="flex items-baseline justify-between border-b border-[var(--rule-strong)] pb-3">
+            <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--ink)]">
+              Spoken Record
+            </h2>
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)] tabular">
+              {utterances.length} {utterances.length === 1 ? "turn" : "turns"}
+            </span>
+          </div>
+
+          <div className="mt-4 flex-1 space-y-6 overflow-y-auto pr-1">
+            {utterances.length === 0 ? (
+              <p className="font-serif text-sm italic leading-relaxed text-[var(--ink-faint)]">
+                No dialogue recorded yet. Press either record button above to
+                speak live, or step through the rehearsal cue to watch live
+                translation and Dispute Guard interception.
+              </p>
+            ) : (
+              utterances.map((u, idx) => {
+                const speaker = u.side === "A" ? partyAName : partyBName;
                 return (
                   <div
                     key={u.id}
-                    className={`rounded-2xl border p-3 text-xs leading-relaxed ${
-                      isOwn
-                        ? "border-sky-400/20 bg-sky-500/[0.07] text-stone-100"
-                        : "border-white/[0.06] bg-white/[0.025] text-stone-200"
-                    }`}
+                    className="clause-enter border-b border-[var(--rule)] pb-5 last:border-b-0"
                   >
-                    <div className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-                      <span className={isOwn ? "text-sky-300" : "text-emerald-300"}>
-                        {isOwn ? `${partyBName} (Spoken)` : `${partyAName} (Interpreted)`}
+                    <div className="flex items-baseline justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.14em]">
+                      <span className="font-medium text-[var(--ink)]">
+                        {String(idx + 1).padStart(2, "0")} · {speaker} ({u.sourceLang.toUpperCase()} →{" "}
+                        {u.targetLang.toUpperCase()})
                       </span>
-                      <span>{u.mode === "live-voice" ? "LIVE VOICE" : "RUNTIME"}</span>
+                      <span className="text-[var(--ink-faint)] tabular">
+                        {formatClock(u.timestamp)}
+                      </span>
                     </div>
-                    <p className="mt-1.5 text-[13px] text-stone-100">{textInPartyBLang}</p>
-                    <p className="mt-1.5 border-t border-white/[0.06] pt-1.5 text-[11px] text-zinc-400">
-                      {isOwn ? `${langLabel(partyALang)}: ` : `Original: `}
-                      {secondary}
+                    <p className="mt-2 text-[13.5px] leading-relaxed text-[var(--ink)]">
+                      “{u.originalText}”
+                    </p>
+                    <p className="mt-2 border-l border-[var(--rule-strong)] pl-3 font-serif text-[14px] italic leading-relaxed text-[var(--ink-muted)]">
+                      {u.translatedText}
                     </p>
                   </div>
                 );
               })
             )}
           </div>
-
-          {/* Quick Type Bar for Party B */}
-          <form
-            className="mt-3 flex items-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!draftB.trim()) return;
-              const text = draftB;
-              setDraftB("");
-              void submitTurn({ side: "B", text, mode: "typed" });
-            }}
-          >
-            <input
-              value={draftB}
-              onChange={(e) => setDraftB(e.target.value)}
-              disabled={processingSide !== null}
-              placeholder={`Type in ${langLabel(partyBLang)}...`}
-              className="flex-1 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs text-stone-100 placeholder:text-zinc-500 outline-none focus:border-sky-400/50"
-            />
-            <button
-              type="submit"
-              disabled={processingSide !== null || !draftB.trim()}
-              className="rounded-xl border border-white/10 bg-white/[0.06] p-2 text-stone-200 transition hover:bg-white/15 disabled:opacity-40"
-              aria-label="Send Party B statement"
-            >
-              <Send className="h-3.5 w-3.5" />
-            </button>
-          </form>
-        </section>
+        </aside>
       </main>
-
-      {/* Floating Solo Rehearsal Dock (for judges without a mic or testing solo) */}
-      {activeScenario && nextRehearsalTurn && (
-        <div className="sticky bottom-3 z-20 mx-auto w-full max-w-3xl px-4 pb-2">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/30 bg-[#141821]/95 px-4 py-3 shadow-[0_16px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl">
-            <div className="min-w-0 flex-1">
-              <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-amber-300">
-                Guided Rehearsal · Turn {rehearsalStep + 1} of {activeScenario.turns.length} (
-                {nextRehearsalTurn.speakerName})
-              </p>
-              <p className="mt-0.5 truncate text-xs text-zinc-300">
-                “{nextRehearsalTurn.text}”
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={processingSide !== null || liveSide !== null}
-              onClick={() => void playNextRehearsalTurn()}
-              className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-amber-300 px-4 py-2 text-xs font-semibold text-stone-950 transition hover:bg-amber-200 disabled:opacity-50"
-            >
-              <Play className="h-3.5 w-3.5 fill-current" />
-              {processingSide ? "Running..." : `Play Turn ${rehearsalStep + 1}`}
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Modals */}
       <AccordMemoModal
@@ -1343,37 +1218,37 @@ export default function AccordStage() {
         onClose={() => setInviteOpen(false)}
       />
 
-      {/* API Key Settings Modal */}
+      {/* API Key Modal */}
       {keyModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#151412]/50 p-4 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
           aria-label="Gemini API Key Settings"
         >
-          <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#10141B] p-6 text-stone-100 shadow-2xl">
-            <div className="flex items-start justify-between gap-3">
+          <div className="w-full max-w-md border border-[var(--rule-strong)] bg-[var(--paper-sheet)] p-7 text-[var(--ink)] shadow-[0_28px_80px_rgba(21,20,18,0.24)]">
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--rule)] pb-4">
               <div>
-                <p className="font-mono text-[11px] uppercase tracking-[0.15em] text-amber-300">
-                  Runtime Connection
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
+                  Runtime Credentials
                 </p>
-                <h2 className="mt-1 font-serif text-2xl font-medium">
+                <h2 className="mt-1 font-serif text-2xl font-normal">
                   Gemini API Key
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setKeyModalOpen(false)}
-                className="rounded-full border border-white/10 p-1.5 text-zinc-400 hover:text-white"
+                className="font-mono text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]"
               >
-                <X className="h-4 w-4" />
+                Close
               </button>
             </div>
 
-            <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+            <p className="mt-4 text-[13px] leading-relaxed text-[var(--ink-muted)]">
               {serverKeyConfigured
-                ? "This deployment already has a server Gemini API key active. You may optionally override it for this browser session."
-                : "Enter a Google AI Studio Gemini API key (free tier works for all models). Your key stays in sessionStorage only and is never stored on disk."}
+                ? "A server key is already active on this deployment. You may optionally override it for your current browser session."
+                : "Enter a Google AI Studio key (Free Tier supports live voice translation, bilingual compilation, and calibrated auditing). Stored in sessionStorage only."}
             </p>
 
             <input
@@ -1381,10 +1256,10 @@ export default function AccordStage() {
               value={keyDraft}
               onChange={(e) => setKeyDraft(e.target.value)}
               placeholder="AIza..."
-              className="mt-4 w-full rounded-xl border border-white/12 bg-black/50 px-3.5 py-2.5 font-mono text-xs text-stone-100 outline-none focus:border-amber-300/60"
+              className="mt-4 w-full border border-[var(--rule-strong)] bg-[var(--paper)] px-3.5 py-2.5 font-mono text-xs text-[var(--ink)] outline-none focus:border-[var(--ink)]"
             />
 
-            <div className="mt-4 flex items-center justify-end gap-2">
+            <div className="mt-5 flex items-center justify-end gap-4">
               {customApiKey && (
                 <button
                   type="button"
@@ -1393,7 +1268,7 @@ export default function AccordStage() {
                     setCustomApiKey("");
                     setKeyDraft("");
                   }}
-                  className="rounded-xl border border-white/10 px-3.5 py-2 text-xs text-zinc-300 hover:text-white"
+                  className="font-mono text-xs uppercase tracking-wider text-[var(--ink-muted)] hover:text-[var(--ink)]"
                 >
                   Clear
                 </button>
@@ -1409,52 +1284,51 @@ export default function AccordStage() {
                   }
                   setKeyModalOpen(false);
                 }}
-                className="rounded-xl bg-amber-300 px-4 py-2 text-xs font-semibold text-stone-950 hover:bg-amber-200"
+                className="bg-[var(--ink)] px-5 py-2.5 font-mono text-xs uppercase tracking-[0.14em] text-[var(--paper-sheet)] hover:bg-[#2c2a26]"
               >
-                Save for Session
+                Save Key
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Slide-over Live Audit Trace Drawer */}
+      {/* Slide-Over Audit Trace Sheet */}
       {traceOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm">
-          <div className="flex h-full w-full max-w-md flex-col border-l border-white/10 bg-[#0E1218] p-5 text-stone-100 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3.5">
+        <div className="fixed inset-0 z-50 flex justify-end bg-[#151412]/40 backdrop-blur-[1px]">
+          <div className="flex h-full w-full max-w-md flex-col border-l border-[var(--rule-strong)] bg-[var(--paper-sheet)] p-6 text-[var(--ink)] shadow-2xl">
+            <div className="flex items-baseline justify-between border-b border-[var(--rule-strong)] pb-4">
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-amber-300">
-                  Runtime Verification
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
+                  Runtime Telemetry
                 </p>
-                <h2 className="font-serif text-xl">Live Model Audit Trace</h2>
+                <h2 className="mt-1 font-serif text-2xl font-normal">
+                  Live Audit Trace
+                </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setTraceOpen(false)}
-                className="rounded-full border border-white/10 p-1.5 text-zinc-400 hover:text-white"
+                className="font-mono text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]"
               >
-                <X className="h-4 w-4" />
+                Close
               </button>
             </div>
 
-            <div className="mt-4 flex-1 space-y-2.5 overflow-y-auto">
+            <div className="mt-4 flex-1 divide-y divide-[var(--rule)] overflow-y-auto">
               {telemetry.length === 0 ? (
-                <p className="text-xs text-zinc-400">
-                  No runtime calls recorded yet. Play a rehearsal turn or speak
-                  into either side to inspect live latencies and models.
+                <p className="py-6 font-serif text-sm italic text-[var(--ink-faint)]">
+                  No runtime calls recorded yet. Play a turn or speak live to
+                  inspect models, latencies, and calibrated probabilities.
                 </p>
               ) : (
                 telemetry.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3 text-xs"
-                  >
-                    <div className="flex items-center justify-between font-mono text-[10px]">
-                      <span className="text-amber-300">{entry.model}</span>
-                      <span className="text-zinc-400">{entry.latencyMs} ms</span>
+                  <div key={entry.id} className="py-3.5 text-xs">
+                    <div className="flex items-baseline justify-between font-mono text-[11px]">
+                      <span className="font-semibold text-[var(--ink)]">{entry.model}</span>
+                      <span className="text-[var(--ink-faint)] tabular">{entry.latencyMs} ms</span>
                     </div>
-                    <p className="mt-1 text-stone-200">{entry.detail}</p>
+                    <p className="mt-1 text-[var(--ink-muted)]">{entry.detail}</p>
                   </div>
                 ))
               )}
@@ -1463,93 +1337,96 @@ export default function AccordStage() {
         </div>
       )}
 
-      {/* Slide-over Cloud Archive Drawer */}
+      {/* Slide-Over Cloud Archive Sheet */}
       {archiveOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm">
-          <div className="flex h-full w-full max-w-md flex-col border-l border-white/10 bg-[#0E1218] p-5 text-stone-100 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3.5">
+        <div className="fixed inset-0 z-50 flex justify-end bg-[#151412]/40 backdrop-blur-[1px]">
+          <div className="flex h-full w-full max-w-md flex-col border-l border-[var(--rule-strong)] bg-[var(--paper-sheet)] p-6 text-[var(--ink)] shadow-2xl">
+            <div className="flex items-baseline justify-between border-b border-[var(--rule-strong)] pb-4">
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-emerald-300">
-                  Verified Deal History
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--forest)]">
+                  Verified Deal Ledger
                 </p>
-                <h2 className="font-serif text-xl">Saved Accords</h2>
+                <h2 className="mt-1 font-serif text-2xl font-normal">
+                  Saved Accords
+                </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setArchiveOpen(false)}
-                className="rounded-full border border-white/10 p-1.5 text-zinc-400 hover:text-white"
+                className="font-mono text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]"
               >
-                <X className="h-4 w-4" />
+                Close
               </button>
             </div>
 
-            <div className="mt-4 flex-1 space-y-3 overflow-y-auto">
+            <div className="mt-5 flex-1 overflow-y-auto">
               {!user ? (
-                <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-5 text-center">
-                  <p className="text-xs leading-relaxed text-zinc-300">
-                    Sign in with Google to save verified bilingual accords and
-                    revisit your deal history across devices.
+                <div className="border-y border-[var(--rule)] py-6">
+                  <p className="text-[13px] leading-relaxed text-[var(--ink-muted)]">
+                    Sign in with Google to archive verified bilingual accords
+                    and keep a permanent record of resolved ambiguities.
                   </p>
                   <button
                     type="button"
                     onClick={() => void handleSignInOnly()}
-                    className="mt-4 inline-flex items-center gap-2 rounded-xl bg-stone-100 px-4 py-2 text-xs font-semibold text-stone-950 hover:bg-white"
+                    className="mt-4 bg-[var(--ink)] px-5 py-2.5 font-mono text-xs uppercase tracking-[0.12em] text-[var(--paper-sheet)] hover:bg-[#2c2a26]"
                   >
                     Sign in with Google
                   </button>
                   {authFallbackUrl && (
-                    <p className="mt-3 text-[11px] text-amber-200">
+                    <p className="mt-3 text-xs">
                       <a
                         href={authFallbackUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 underline"
+                        className="underline underline-offset-4"
                       >
-                        Open in Browser to Sign In
-                        <ExternalLink className="h-3 w-3" />
+                        Open in Browser to Sign In ↗
                       </a>
                     </p>
                   )}
                 </div>
               ) : (
                 <>
-                  <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2 text-xs">
-                    <span className="truncate text-zinc-300">{user.email}</span>
+                  <div className="flex items-center justify-between border-b border-[var(--rule)] pb-3 font-mono text-[11px]">
+                    <span className="truncate text-[var(--ink-muted)]">{user.email}</span>
                     <button
                       type="button"
                       onClick={() => void signOutUser()}
-                      className="inline-flex items-center gap-1 text-zinc-400 hover:text-white"
+                      className="uppercase tracking-wider text-[var(--ink)] underline underline-offset-4"
                     >
-                      <LogOut className="h-3.5 w-3.5" />
                       Sign out
                     </button>
                   </div>
 
                   {archivedAccords.length === 0 ? (
-                    <p className="text-xs text-zinc-400">
-                      No archived accords yet. Lock a negotiation and save it
-                      from the Verified Memo view.
+                    <p className="py-6 font-serif text-sm italic text-[var(--ink-faint)]">
+                      No archived accords yet. Export any negotiation from the
+                      Verified Accord view to save it here.
                     </p>
                   ) : (
-                    archivedAccords.map((item) => (
-                      <article
-                        key={item.id}
-                        className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3.5 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="font-semibold text-stone-100">{item.title}</h3>
-                          <span className="font-mono text-[10px] text-emerald-300">
-                            {Math.round(item.riskBefore * 100)}% →{" "}
-                            {Math.round(item.riskAfter * 100)}%
-                          </span>
-                        </div>
-                        <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-                          {item.partyALang} ↔ {item.partyBLang} · {item.termsCount} terms ·{" "}
-                          {item.ambiguitiesCaught} guards caught
-                        </p>
-                        <p className="mt-2 line-clamp-2 text-zinc-300">{item.summaryB}</p>
-                      </article>
-                    ))
+                    <div className="divide-y divide-[var(--rule)]">
+                      {archivedAccords.map((item) => (
+                        <article key={item.id} className="py-4 text-xs">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <h3 className="font-serif text-base font-medium text-[var(--ink)]">
+                              {item.title}
+                            </h3>
+                            <span className="font-mono text-[11px] text-[var(--forest)] tabular">
+                              {Math.round(item.riskBefore * 100)}% →{" "}
+                              {Math.round(item.riskAfter * 100)}%
+                            </span>
+                          </div>
+                          <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-faint)]">
+                            {item.partyALang} ⇄ {item.partyBLang} · {item.termsCount} clauses ·{" "}
+                            {item.ambiguitiesCaught} redlines
+                          </p>
+                          <p className="mt-1.5 line-clamp-2 text-[var(--ink-muted)]">
+                            {item.summaryB}
+                          </p>
+                        </article>
+                      ))}
+                    </div>
                   )}
                 </>
               )}
@@ -1557,7 +1434,7 @@ export default function AccordStage() {
               {archiveError && (
                 <div
                   role="alert"
-                  className="rounded-xl border border-rose-500/35 bg-rose-950/30 p-3 text-xs text-rose-200"
+                  className="mt-4 border-l-2 border-[var(--vermilion)] bg-[var(--paper-redline)] p-3 text-xs text-[var(--vermilion)]"
                 >
                   {archiveError}
                 </div>

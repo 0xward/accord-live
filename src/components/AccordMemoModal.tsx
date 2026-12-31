@@ -1,17 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Check,
-  CloudUpload,
-  Copy,
-  Download,
-  ExternalLink,
-  Loader2,
-  Printer,
-  ShieldCheck,
-  X,
-} from "lucide-react";
 import type { BilingualTerm, CalibratedAudit } from "@/lib/types";
 
 interface AccordMemoModalProps {
@@ -54,11 +43,11 @@ export function buildBilingualMarkdown(params: {
     "",
     "## Agreed Bilingual Terms",
     "",
-    `| Category | ${params.partyALangLabel} (Party A) | ${params.partyBLangLabel} (Party B) | Status |`,
+    `| Clause | ${params.partyALangLabel} (Party A) | ${params.partyBLangLabel} (Party B) | Status |`,
     "|---|---|---|---|",
     ...params.terms.map(
-      (term) =>
-        `| ${term.category} | **${term.titleA}:** ${term.valueA} | **${term.titleB}:** ${term.valueB} | ${term.status.toUpperCase()} |`,
+      (term, idx) =>
+        `| §${String(idx + 1).padStart(2, "0")} ${term.category} | **${term.titleA}:** ${term.valueA} | **${term.titleB}:** ${term.valueB} | ${term.status.toUpperCase()} |`,
     ),
     "",
     "## Ambiguities Intercepted by Dispute Guard",
@@ -138,173 +127,169 @@ export default function AccordMemoModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#151412]/55 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Verified Bilingual Accord Memo"
     >
-      <div className="print-sheet relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#0F1319] text-stone-100 shadow-2xl">
-        {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] px-6 py-5">
+      <div className="print-sheet relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden border border-[var(--rule-strong)] bg-[var(--paper-sheet)] text-[var(--ink)] shadow-[0_32px_90px_rgba(21,20,18,0.28)]">
+        {/* Document Header */}
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--rule-strong)] px-8 py-6">
           <div>
-            <p className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-emerald-300">
-              <ShieldCheck className="h-4 w-4" />
-              Verified Bilingual Deal Memo
+            <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--forest)]">
+              Verified Bilingual Memorandum of Accord
             </p>
-            <h2 className="mt-1 font-serif text-2xl font-medium text-stone-50">
+            <h2 className="mt-1.5 font-serif text-3xl font-normal tracking-tight text-[var(--ink)]">
               {title}
             </h2>
-            <p className="mt-0.5 text-xs text-zinc-400">
-              {partyAName} ({partyALangLabel}) ↔ {partyBName} ({partyBLangLabel})
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">
+              Between <strong className="font-medium text-[var(--ink)]">{partyAName}</strong> ({partyALangLabel}) and{" "}
+              <strong className="font-medium text-[var(--ink)]">{partyBName}</strong> ({partyBLangLabel})
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="no-print rounded-full border border-white/10 p-2 text-zinc-400 transition hover:border-white/25 hover:text-white"
-            aria-label="Close memo"
+            className="no-print font-mono text-xs uppercase tracking-wider text-[var(--ink-muted)] underline-offset-4 hover:text-[var(--ink)] hover:underline"
           >
-            <X className="h-4 w-4" />
+            Close [Esc]
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
-          {/* Risk Reduction Strip */}
-          <div className="grid gap-3 rounded-2xl border border-white/[0.08] bg-black/30 p-4 sm:grid-cols-3">
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-400">
-                Calibrated Risk Shift
+        <div className="flex-1 space-y-6 overflow-y-auto px-8 py-6">
+          {/* Risk Ledger Row */}
+          <div className="grid grid-cols-3 divide-x divide-[var(--rule)] border-y border-[var(--rule)] py-4">
+            <div className="pr-4">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
+                Calibrated Drift Risk
               </p>
-              <p className="mt-1 font-mono text-xl font-semibold text-stone-100">
-                <span className="text-amber-300">{Math.round(effectivePeak * 100)}%</span>
-                <span className="mx-2 text-zinc-500">→</span>
-                <span className="text-emerald-300">{Math.round(residualRisk * 100)}%</span>
-              </p>
-            </div>
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-400">
-                Ambiguities Resolved
-              </p>
-              <p className="mt-1 font-mono text-xl font-semibold text-emerald-300">
-                {resolvedCount}
-                <span className="ml-1.5 text-xs font-normal text-zinc-400">
-                  {unresolvedCount > 0 ? `(${unresolvedCount} pending)` : "all clear"}
+              <p className="mt-1 font-mono text-xl tabular">
+                <span className="text-[var(--vermilion)]">{Math.round(effectivePeak * 100)}%</span>
+                <span className="mx-2 text-[var(--ink-faint)]">→</span>
+                <span className="font-semibold text-[var(--forest)]">
+                  {Math.round(residualRisk * 100)}%
                 </span>
               </p>
             </div>
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-400">
+            <div className="px-4">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
+                Traps Intercepted
+              </p>
+              <p className="mt-1 font-mono text-xl font-semibold text-[var(--ink)] tabular">
+                {resolvedCount} resolved
+                {unresolvedCount > 0 && (
+                  <span className="ml-2 text-xs font-normal text-[var(--vermilion)]">
+                    ({unresolvedCount} open)
+                  </span>
+                )}
+              </p>
+            </div>
+            <div className="pl-4">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
                 Deal Readiness
               </p>
-              <p className="mt-1 text-base font-semibold text-stone-100">
-                {audit ? `${audit.readinessScore} / 5 · ${audit.readinessLabel}` : "Draft"}
+              <p className="mt-1 font-serif text-lg text-[var(--ink)]">
+                {audit ? `${audit.readinessScore}/5 — ${audit.readinessLabel}` : "Draft"}
               </p>
             </div>
           </div>
 
-          {/* Side-by-side bilingual clauses */}
-          <div className="space-y-2.5">
-            <h3 className="font-mono text-[11px] uppercase tracking-[0.15em] text-zinc-400">
-              Synchronized Bilingual Terms ({terms.length})
-            </h3>
-            {terms.map((term) => (
-              <div
-                key={term.id}
-                className="grid gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 sm:grid-cols-2"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-emerald-300/80">
-                      {partyALangLabel} · {term.category}
-                    </span>
+          {/* Bilingual Clauses Table */}
+          <div>
+            <div className="grid grid-cols-2 border-b border-[var(--rule-strong)] pb-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
+              <span>{partyALangLabel} · Party A Text</span>
+              <span className="pl-6">{partyBLangLabel} · Party B Text</span>
+            </div>
+            <div className="divide-y divide-[var(--rule)]">
+              {terms.map((term, idx) => (
+                <div key={term.id} className="grid gap-4 py-4 sm:grid-cols-2">
+                  <div className="pr-4">
+                    <div className="flex items-baseline gap-2">
+                      <span className="font-mono text-[11px] text-[var(--ink-faint)] tabular">
+                        §{String(idx + 1).padStart(2, "0")}
+                      </span>
+                      <p className="font-serif text-base font-medium text-[var(--ink)]">
+                        {term.titleA}
+                      </p>
+                    </div>
+                    <p className="mt-1 text-[13px] leading-relaxed text-[var(--ink-muted)]">
+                      {term.valueA}
+                    </p>
                   </div>
-                  <p className="mt-1 text-sm font-semibold text-stone-100">
-                    {term.titleA}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-zinc-300">
-                    {term.valueA}
-                  </p>
-                </div>
-                <div className="border-t border-white/[0.06] pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-sky-300/80">
-                      {partyBLangLabel}
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 font-mono text-[10px] uppercase ${
-                        term.status === "locked"
-                          ? "bg-emerald-500/15 text-emerald-300"
-                          : term.status === "disputed"
-                            ? "bg-amber-500/15 text-amber-300"
-                            : "bg-white/10 text-zinc-300"
-                      }`}
-                    >
-                      {term.status}
-                    </span>
+                  <div className="sm:border-l sm:border-[var(--rule)] sm:pl-6">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="font-serif text-base font-medium text-[var(--ink)]">
+                        {term.titleB}
+                      </p>
+                      <span
+                        className={`font-mono text-[10px] uppercase tracking-[0.12em] ${
+                          term.status === "locked"
+                            ? "text-[var(--forest)]"
+                            : term.status === "disputed"
+                              ? "text-[var(--vermilion)]"
+                              : "text-[var(--ink-faint)]"
+                        }`}
+                      >
+                        {term.status}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[13px] leading-relaxed text-[var(--ink-muted)]">
+                      {term.valueB}
+                    </p>
                   </div>
-                  <p className="mt-1 text-sm font-semibold text-stone-100">
-                    {term.titleB}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-zinc-300">
-                    {term.valueB}
-                  </p>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
 
           {archiveError && (
             <div
               role="alert"
-              className="rounded-xl border border-rose-500/35 bg-rose-950/30 px-4 py-3 text-xs text-rose-200"
+              className="border-l-2 border-[var(--vermilion)] bg-[var(--paper-redline)] px-4 py-3 text-xs text-[var(--vermilion)]"
             >
               {archiveError}
             </div>
           )}
 
           {authFallbackUrl && (
-            <div className="rounded-xl border border-amber-400/35 bg-amber-950/30 px-4 py-3 text-xs text-amber-100">
+            <div className="border-l-2 border-[var(--ink)] bg-[var(--paper-tint)] px-4 py-3 text-xs text-[var(--ink)]">
               Sign-in popups can be blocked inside embedded previews.{" "}
               <a
                 href={authFallbackUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-semibold underline"
+                className="font-semibold underline underline-offset-4"
               >
-                Open in Browser to Sign In
-                <ExternalLink className="h-3 w-3" />
+                Open in Browser to Sign In ↗
               </a>
             </div>
           )}
         </div>
 
-        {/* Footer actions */}
-        <div className="no-print flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] bg-black/30 px-6 py-4">
-          <div className="flex flex-wrap items-center gap-2">
+        {/* Document Footer Actions */}
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 border-t border-[var(--rule-strong)] bg-[var(--paper-tint)] px-8 py-4">
+          <div className="flex flex-wrap items-center gap-5 font-mono text-xs">
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-stone-100 transition hover:bg-white/[0.1]"
+              className="text-[var(--ink)] underline decoration-[var(--rule-strong)] underline-offset-4 hover:decoration-[var(--ink)]"
             >
-              {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? "Copied Markdown" : "Copy Markdown"}
+              {copied ? "Copied Markdown ✓" : "Copy Markdown"}
             </button>
             <button
               type="button"
               onClick={handleDownload}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-stone-100 transition hover:bg-white/[0.1]"
+              className="text-[var(--ink)] underline decoration-[var(--rule-strong)] underline-offset-4 hover:decoration-[var(--ink)]"
             >
-              <Download className="h-3.5 w-3.5" />
               Download .md
             </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-stone-100 transition hover:bg-white/[0.1]"
+              className="text-[var(--ink)] underline decoration-[var(--rule-strong)] underline-offset-4 hover:decoration-[var(--ink)]"
             >
-              <Printer className="h-3.5 w-3.5" />
-              Print / PDF
+              Print / Save PDF
             </button>
           </div>
 
@@ -312,20 +297,13 @@ export default function AccordMemoModal({
             type="button"
             disabled={savingToArchive || Boolean(savedAccordId)}
             onClick={onSaveArchive}
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-4 py-2 text-xs font-semibold text-stone-950 transition hover:bg-emerald-300 disabled:opacity-65"
+            className="bg-[var(--ink)] px-5 py-2.5 font-mono text-xs uppercase tracking-[0.12em] text-[var(--paper-sheet)] transition hover:bg-[#2c2a26] disabled:opacity-55"
           >
-            {savingToArchive ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : savedAccordId ? (
-              <Check className="h-3.5 w-3.5" />
-            ) : (
-              <CloudUpload className="h-3.5 w-3.5" />
-            )}
             {savedAccordId
-              ? "Saved to Archive"
+              ? "Archived ✓"
               : savingToArchive
-                ? "Saving..."
-                : "Sign in & Save to Archive"}
+                ? "Archiving…"
+                : "Sign in with Google & Archive"}
           </button>
         </div>
       </div>

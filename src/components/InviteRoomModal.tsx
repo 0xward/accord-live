@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Radio, Smartphone, X } from "lucide-react";
 
 interface InviteRoomModalProps {
   open: boolean;
@@ -33,52 +32,47 @@ export default function InviteRoomModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#151412]/50 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Invite Other Party"
     >
-      <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#10141B] p-6 text-stone-100 shadow-2xl">
-        <div className="flex items-start justify-between gap-3">
+      <div className="w-full max-w-md border border-[var(--rule-strong)] bg-[var(--paper-sheet)] p-7 text-[var(--ink)] shadow-[0_28px_80px_rgba(21,20,18,0.24)]">
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--rule)] pb-4">
           <div>
-            <p className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.15em] text-sky-300">
-              <Smartphone className="h-3.5 w-3.5" />
-              Two-Device Live Table
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
+              Two-Device Table Link
             </p>
-            <h2 className="mt-1 font-serif text-2xl font-medium">
+            <h2 className="mt-1 font-serif text-2xl font-normal">
               Invite Party B
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full border border-white/10 p-1.5 text-zinc-400 hover:text-white"
-            aria-label="Close invite modal"
+            className="font-mono text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]"
           >
-            <X className="h-4 w-4" />
+            Close
           </button>
         </div>
 
-        <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-          Open this link on a second phone or browser tab. Spoken utterances,
-          extracted bilingual terms, and Dispute Guard resolutions synchronize
-          live between both sides with no account required.
+        <p className="mt-4 text-[13px] leading-relaxed text-[var(--ink-muted)]">
+          Open this link on a second phone or browser window. Both sides see
+          synchronized bilingual clauses and redline Dispute Guards live, with
+          zero sign-in required.
         </p>
 
-        <div className="mt-4 rounded-2xl border border-white/10 bg-black/40 p-3.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-mono uppercase tracking-wider text-zinc-400">
-              Room Code
-            </span>
-            <span className="flex items-center gap-1.5 font-mono text-emerald-300">
-              <Radio className={`h-3 w-3 ${connected ? "animate-pulse" : ""}`} />
-              {connected ? "Live Sync Active" : "Ready"}
+        <div className="mt-5 border-y border-[var(--rule)] py-4">
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em]">
+            <span className="text-[var(--ink-faint)]">Room Code</span>
+            <span className="text-[var(--forest)]">
+              {connected ? "● Live Sync Active" : "Ready"}
             </span>
           </div>
-          <p className="mt-1 font-mono text-xl font-semibold tracking-[0.2em] text-stone-50">
+          <p className="mt-1.5 font-mono text-2xl font-medium tracking-[0.22em] text-[var(--ink)]">
             {roomId}
           </p>
-          <p className="mt-2 break-all rounded-lg bg-white/[0.04] px-2.5 py-2 font-mono text-[11px] text-zinc-300">
+          <p className="mt-2.5 break-all bg-[var(--paper-tint)] px-3 py-2 font-mono text-[11px] text-[var(--ink-muted)]">
             {shareUrl}
           </p>
         </div>
@@ -86,14 +80,9 @@ export default function InviteRoomModal({
         <button
           type="button"
           onClick={copyLink}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-stone-100 px-4 py-2.5 text-xs font-semibold text-stone-950 transition hover:bg-white"
+          className="mt-5 w-full bg-[var(--ink)] px-4 py-3 font-mono text-xs uppercase tracking-[0.14em] text-[var(--paper-sheet)] transition hover:bg-[#2c2a26]"
         >
-          {copied ? (
-            <Check className="h-4 w-4 text-emerald-700" />
-          ) : (
-            <Copy className="h-4 w-4" />
-          )}
-          {copied ? "Party B Link Copied" : "Copy Party B Room Link"}
+          {copied ? "Party B Link Copied ✓" : "Copy Party B Link"}
         </button>
       </div>
     </div>

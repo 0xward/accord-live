@@ -5,6 +5,7 @@ import {
   calculateFinancialExposure,
   resolveApiKey,
 } from "@/lib/gemini";
+import { sanitizeClientError } from "@/lib/key-pool";
 import { enforcePublicRateLimit } from "@/lib/rate-limit";
 import type {
   BilingualTerm,
@@ -134,7 +135,9 @@ export async function POST(request: Request) {
       telemetry,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to re-audit resolved accord.";
-    return NextResponse.json({ error: message }, { status: 502 });
+    return NextResponse.json(
+      { error: sanitizeClientError(err, "Failed to re-audit resolved accord.") },
+      { status: 502 },
+    );
   }
 }

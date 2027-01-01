@@ -1,10 +1,21 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ingestReferenceDocument, resolveApiKey } from "@/lib/gemini";
+import { sanitizeClientError } from "@/lib/key-pool";
 import { enforcePublicRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
+
+const ALLOWED_MIME_TYPES = new Set([
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "text/plain",
+  "text/markdown",
+  "text/csv",
+]);
 
 const IngestSchema = z.object({
   fileName: z.string().min(1).max(160),
@@ -40,11 +51,19 @@ export async function POST(request: Request) {
     );
   }
 
+  const normalizedMime = parsed.data.mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!ALLOWED_MIME_TYPES.has(normalizedMime)) {
+    return NextResponse.json(
+      { error: "Unsupported document format. Use PDF, PNG, JPEG, WebP, TXT, MD, or CSV." },
+      { status: 400 },
+    );
+  }
+
   try {
     const result = await ingestReferenceDocument({
       apiKey,
       fileName: parsed.data.fileName,
-      mimeType: parsed.data.mimeType,
+      mimeType: normalizedMime,
       base64Data: parsed.data.base64Data,
       textContent: parsed.data.textContent,
     });
@@ -61,7 +80,9 @@ export async function POST(request: Request) {
       },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to parse document.";
-    return NextResponse.json({ error: message }, { status: 502 });
+    return NextResponse.json(
+      { error: sanitizeClientError(err, "Failed to parse document.") },
+      { status: 502 },
+    );
   }
 }

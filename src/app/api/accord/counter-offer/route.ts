@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { generateDiplomaticCounterOffer, resolveApiKey } from "@/lib/gemini";
+import { sanitizeClientError } from "@/lib/key-pool";
 import { enforcePublicRateLimit } from "@/lib/rate-limit";
 import type { BilingualTerm, FinancialExposure } from "@/lib/types";
 
@@ -12,7 +13,13 @@ const CounterOfferSchema = z.object({
   partyBLang: z.string().min(2).max(16),
   partyAName: z.string().min(1).max(80),
   partyBName: z.string().min(1).max(80),
-  term: z.any(),
+  term: z
+    .object({
+      titleB: z.string().min(1).max(200),
+      valueA: z.string().max(1000),
+      valueB: z.string().max(1000),
+    })
+    .passthrough(),
   stance: z.enum(["protect-margin", "split-cost", "inclusive-upgrade"]),
   exposure: z.any().optional(),
   synthesizeAudio: z.boolean().optional().default(true),
@@ -38,7 +45,7 @@ export async function POST(request: Request) {
   }
 
   const parsed = CounterOfferSchema.safeParse(body);
-  if (!parsed.success || !parsed.data.term) {
+  if (!parsed.success) {
     return NextResponse.json({ error: "Invalid counter-offer payload." }, { status: 400 });
   }
 
@@ -49,7 +56,7 @@ export async function POST(request: Request) {
       partyBLang: parsed.data.partyBLang,
       partyAName: parsed.data.partyAName,
       partyBName: parsed.data.partyBName,
-      term: parsed.data.term as BilingualTerm,
+      term: parsed.data.term as unknown as BilingualTerm,
       stance: parsed.data.stance,
       exposure: (parsed.data.exposure as FinancialExposure | null) ?? null,
       synthesizeAudio: parsed.data.synthesizeAudio,
@@ -67,8 +74,9 @@ export async function POST(request: Request) {
       },
     });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to generate diplomatic counter-offer.";
-    return NextResponse.json({ error: message }, { status: 502 });
+    return NextResponse.json(
+      { error: sanitizeClientError(err, "Failed to generate diplomatic counter-offer.") },
+      { status: 502 },
+    );
   }
 }

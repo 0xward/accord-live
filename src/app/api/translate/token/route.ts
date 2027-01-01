@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { mintLiveTranslateToken, resolveApiKey } from "@/lib/gemini";
+import { sanitizeClientError } from "@/lib/key-pool";
 import { enforcePublicRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -51,7 +52,9 @@ export async function POST(request: Request) {
     });
     return NextResponse.json(result);
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to mint live translate token.";
-    return NextResponse.json({ error: message }, { status: 502 });
+    return NextResponse.json(
+      { error: sanitizeClientError(err, "Failed to mint live translate token.") },
+      { status: 502 },
+    );
   }
 }

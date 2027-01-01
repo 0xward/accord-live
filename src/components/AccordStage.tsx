@@ -2379,7 +2379,7 @@ export default function AccordStage() {
               type="password"
               value={keyDraft}
               onChange={(e) => setKeyDraft(e.target.value)}
-              placeholder="AIza..."
+              placeholder="AQ.... or AIza..."
               className="mt-4 w-full border border-[var(--rule-strong)] bg-[var(--paper)] px-3.5 py-2.5 font-mono text-xs text-[var(--ink)] outline-none focus:border-[var(--ink)]"
             />
 

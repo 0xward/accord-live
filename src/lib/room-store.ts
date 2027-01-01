@@ -7,6 +7,7 @@ interface RoomRecord {
 }
 
 const ROOM_TTL_MS = 1000 * 60 * 60 * 6; // 6 hours
+const MAX_ROOMS = 300;
 
 const globalForRooms = globalThis as unknown as {
   __accordLiveRooms?: Map<string, RoomRecord>;
@@ -20,6 +21,15 @@ function pruneExpiredRooms() {
   const now = Date.now();
   for (const [id, record] of rooms.entries()) {
     if (now - record.lastTouched > ROOM_TTL_MS && record.listeners.size === 0) {
+      rooms.delete(id);
+    }
+  }
+  if (rooms.size >= MAX_ROOMS) {
+    const oldestIdle = [...rooms.entries()]
+      .filter(([, rec]) => rec.listeners.size === 0)
+      .sort((a, b) => a[1].lastTouched - b[1].lastTouched);
+    for (const [id] of oldestIdle) {
+      if (rooms.size < MAX_ROOMS) break;
       rooms.delete(id);
     }
   }

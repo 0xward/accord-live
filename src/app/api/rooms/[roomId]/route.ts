@@ -69,6 +69,8 @@ export async function GET(
   });
 }
 
+const MAX_ROOM_BODY_BYTES = 200_000;
+
 export async function POST(
   request: Request,
   context: { params: Promise<{ roomId: string }> },
@@ -78,14 +80,28 @@ export async function POST(
     return NextResponse.json({ error: "Invalid room ID." }, { status: 400 });
   }
 
+  let rawBody: string;
+  try {
+    rawBody = await request.text();
+  } catch {
+    return NextResponse.json({ error: "Failed to read request body." }, { status: 400 });
+  }
+
+  if (Buffer.byteLength(rawBody, "utf8") > MAX_ROOM_BODY_BYTES) {
+    return NextResponse.json(
+      { error: "Room snapshot exceeds 200 KB limit." },
+      { status: 413 },
+    );
+  }
+
   let body: RoomSnapshot;
   try {
-    body = (await request.json()) as RoomSnapshot;
+    body = JSON.parse(rawBody) as RoomSnapshot;
   } catch {
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
 
-  if (!body || typeof body !== "object") {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     return NextResponse.json({ error: "Missing room snapshot." }, { status: 400 });
   }
 

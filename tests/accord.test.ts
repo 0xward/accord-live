@@ -10,6 +10,14 @@ import {
   formatMoney,
 } from "../src/lib/addendum.ts";
 import { computeCalibratedDriftRisk } from "../src/lib/calibration.ts";
+import {
+  clearKeyCooldownsForTest,
+  getServerApiKeys,
+  isRetryableKeyError,
+  resolveApiKeyPool,
+  sanitizeClientError,
+  withKeyFailover,
+} from "../src/lib/key-pool.ts";
 import { getRoomSnapshot, subscribeToRoom, upsertRoomSnapshot } from "../src/lib/room-store.ts";
 import { getScenarioById, NEGOTIATION_SCENARIOS } from "../src/lib/scenarios.ts";
 import type { BilingualTerm, RoomSnapshot } from "../src/lib/types.ts";
@@ -210,3 +218,107 @@ describe("Two-Device Live Room Sync Store (room-store.ts)", () => {
     assert.equal(getRoomSnapshot("TEST99")?.title, "Updated After Unsub");
   });
 });
+
+describe("Multi-Key Failover Pool & Error Sanitization (key-pool.ts)", () => {
+  const keyA = "AQ.PrimaryKeyForUnitTests000001";
+  const keyB = "AQ.FallbackKeyForUnitTests00002";
+  const byokKey = "AQ.CustomUserByokKeyTests000003";
+
+  it("deduplicates primary, fallback, and comma-separated server keys while isolating BYOK headers", () => {
+    const env = {
+      GEMINI_API_KEY: keyA,
+      GEMINI_API_KEY_FALLBACK: keyB,
+      GEMINI_API_KEYS: `${keyB}, short, ${keyA}`,
+    };
+    assert.deepEqual(getServerApiKeys(env), [keyA, keyB]);
+    assert.deepEqual(resolveApiKeyPool(byokKey, env), [byokKey]);
+    assert.deepEqual(resolveApiKeyPool(null, env), [keyA, keyB]);
+  });
+
+  it("fails over automatically on 429 quota errors and cools down exhausted keys", async () => {
+    clearKeyCooldownsForTest();
+    const env = { GEMINI_API_KEY: keyA, GEMINI_API_KEY_FALLBACK: keyB };
+    const tried: string[] = [];
+
+    const first = await withKeyFailover(
+      keyA,
+      async (activeKey) => {
+        tried.push(activeKey);
+        if (activeKey === keyA) {
+          throw Object.assign(new Error("429 RESOURCE_EXHAUSTED"), { status: 429 });
+        }
+        return "ok-from-fallback";
+      },
+      { env, nowFn: () => 10_000, cooldownMs: 60_000 },
+    );
+
+    assert.equal(first, "ok-from-fallback");
+    assert.deepEqual(tried, [keyA, keyB]);
+
+    // Next call within 60s cooldown should route directly to healthy keyB first
+    const secondTried: string[] = [];
+    const second = await withKeyFailover(
+      keyA,
+      async (activeKey) => {
+        secondTried.push(activeKey);
+        return "direct-healthy";
+      },
+      { env, nowFn: () => 25_000, cooldownMs: 60_000 },
+    );
+    assert.equal(second, "direct-healthy");
+    assert.deepEqual(secondTried, [keyB]);
+  });
+
+  it("does not fail over on non-retryable 400 validation errors or leak BYOK calls into server pool", async () => {
+    clearKeyCooldownsForTest();
+    const env = { GEMINI_API_KEY: keyA, GEMINI_API_KEY_FALLBACK: keyB };
+
+    assert.equal(isRetryableKeyError(new Error("400 Invalid argument")), false);
+    assert.equal(isRetryableKeyError(new Error("search-timeout")), false);
+    assert.equal(isRetryableKeyError(new Error("429 Too Many Requests")), true);
+
+    const tried400: string[] = [];
+    await assert.rejects(
+      () =>
+        withKeyFailover(
+          keyA,
+          async (k) => {
+            tried400.push(k);
+            throw Object.assign(new Error("400 Bad Request"), { status: 400 });
+          },
+          { env },
+        ),
+      /400 Bad Request/,
+    );
+    assert.deepEqual(tried400, [keyA]);
+
+    const triedByok: string[] = [];
+    await assert.rejects(
+      () =>
+        withKeyFailover(
+          byokKey,
+          async (k) => {
+            triedByok.push(k);
+            throw Object.assign(new Error("429 RESOURCE_EXHAUSTED"), { status: 429 });
+          },
+          { env },
+        ),
+      /RESOURCE_EXHAUSTED/,
+    );
+    assert.deepEqual(triedByok, [byokKey]);
+  });
+
+  it("redacts accidental AQ./AIza API keys and query params from client-facing error messages", () => {
+    const fakeLegacyKey = `${"AIza"}SyDummyTestKey123456`;
+    const fakeAuthKey = `${"AQ."}Ab8RN6DummyTokenValue987654`;
+    const raw = new Error(
+      `Upstream failed for https://generativelanguage.googleapis.com/v1beta?key=${fakeLegacyKey} with token ${fakeAuthKey}`,
+    );
+    const cleaned = sanitizeClientError(raw, "Fallback error");
+    assert.ok(!cleaned.includes(fakeLegacyKey));
+    assert.ok(!cleaned.includes(fakeAuthKey));
+    assert.ok(cleaned.includes("[REDACTED]"));
+    assert.ok(cleaned.includes("[REDACTED_KEY]"));
+  });
+});
+

@@ -5,6 +5,7 @@ import {
   extractAndTranslateTurn,
   resolveApiKey,
 } from "@/lib/gemini";
+import { sanitizeClientError } from "@/lib/key-pool";
 import { enforcePublicRateLimit } from "@/lib/rate-limit";
 import type {
   BilingualTerm,
@@ -179,7 +180,9 @@ export async function POST(request: Request) {
       telemetry,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to process negotiation turn.";
-    return NextResponse.json({ error: message }, { status: 502 });
+    return NextResponse.json(
+      { error: sanitizeClientError(err, "Failed to process negotiation turn.") },
+      { status: 502 },
+    );
   }
 }

@@ -121,6 +121,13 @@ export async function POST(request: Request) {
     const allUtterances = [...priorUtterances, newUtterance];
 
     // Stage 2 (parallel): Calibrated Decision API (gemini-decision-2) + Live Financial Exposure (Google Search) + TTS
+    // Guard optional secondary enrichments with strict timeouts so a slow search/TTS call never blocks the turn.
+    const withTimeout = <T,>(promise: Promise<T>, ms: number, fallback: T): Promise<T> =>
+      Promise.race([
+        promise.catch(() => fallback),
+        new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+      ]);
+
     const [audit, exposure, tts] = await Promise.all([
       auditNegotiationDecisions({
         apiKey,
@@ -130,19 +137,27 @@ export async function POST(request: Request) {
         terms: compiled.terms,
         referenceDocument,
       }),
-      calculateFinancialExposure({
-        apiKey,
-        dealTitle: data.dealTitle,
-        terms: compiled.terms,
-        referenceDocument,
-      }),
+      withTimeout(
+        calculateFinancialExposure({
+          apiKey,
+          dealTitle: data.dealTitle,
+          terms: compiled.terms,
+          referenceDocument,
+        }),
+        12_000,
+        null,
+      ),
       data.synthesizeAudio && data.mode !== "live-voice"
-        ? synthesizeSpeechTurn({
-            apiKey,
-            text: compiled.translatedText,
-            languageCode: targetLang,
-            side: data.side,
-          })
+        ? withTimeout(
+            synthesizeSpeechTurn({
+              apiKey,
+              text: compiled.translatedText,
+              languageCode: targetLang,
+              side: data.side,
+            }),
+            8_000,
+            null,
+          )
         : Promise.resolve(null),
     ]);
 

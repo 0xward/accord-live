@@ -154,6 +154,10 @@ export async function ingestReferenceDocument(params: {
   const interaction = await ai.interactions.create({
     model: COMPILER_MODEL,
     input: inputParts as never,
+    store: false,
+    generation_config: {
+      thinking_level: "low",
+    },
     response_format: {
       type: "text",
       mime_type: "application/json",
@@ -374,11 +378,16 @@ export async function extractAndTranslateTurn(params: {
     "4. If a spoken statement contradicts or diverges from a clause in the Reference Document (e.g., speaker assumes delivered/DDP or unlimited revisions or included utilities while the document says FOB, 3 rounds, or tenant-paid), set hasAmbiguity=true, status='disputed', contradictsDocument=true, and populate documentSection, documentExcerpt, spokenClaim, and conflictSummary!",
     "5. For every term with hasAmbiguity=true, provide exactly 2 concrete, mutually exclusive bilingual clarification options in options[].",
     "6. If a later utterance explicitly resolves a prior ambiguity without remaining conflict, update the value and set status='proposed' and hasAmbiguity=false.",
+    "7. Keep all clause titles (<=5 words), values (<=18 words), and rationales crisp and concise for low-latency live negotiation.",
   ].join("\n");
 
   const interaction = await ai.interactions.create({
     model: COMPILER_MODEL,
     input: prompt,
+    store: false,
+    generation_config: {
+      thinking_level: "low",
+    },
     response_format: {
       type: "text",
       mime_type: "application/json",
@@ -751,6 +760,10 @@ export async function calculateFinancialExposure(params: {
     const interaction = await ai.interactions.create({
       model: COMPILER_MODEL,
       input: prompt,
+      store: false,
+      generation_config: {
+        thinking_level: "low",
+      },
       tools: [{ type: "google_search" }],
       response_format: {
         type: "text",
@@ -777,6 +790,10 @@ export async function calculateFinancialExposure(params: {
     const interaction = await ai.interactions.create({
       model: COMPILER_MODEL,
       input: prompt,
+      store: false,
+      generation_config: {
+        thinking_level: "low",
+      },
       response_format: {
         type: "text",
         mime_type: "application/json",
@@ -896,6 +913,10 @@ export async function generateDiplomaticCounterOffer(params: {
   const interaction = await ai.interactions.create({
     model: COMPILER_MODEL,
     input: prompt,
+    store: false,
+    generation_config: {
+      thinking_level: "low",
+    },
     response_format: {
       type: "text",
       mime_type: "application/json",
@@ -919,12 +940,15 @@ export async function generateDiplomaticCounterOffer(params: {
 
   const tts =
     params.synthesizeAudio !== false
-      ? await synthesizeSpeechTurn({
-          apiKey: params.apiKey,
-          text: parsed.spokenForCounterparty,
-          languageCode: params.partyBLang,
-          side: "A",
-        })
+      ? await Promise.race([
+          synthesizeSpeechTurn({
+            apiKey: params.apiKey,
+            text: parsed.spokenForCounterparty,
+            languageCode: params.partyBLang,
+            side: "A",
+          }),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 8_000)),
+        ])
       : null;
 
   return {
@@ -957,6 +981,7 @@ export async function synthesizeSpeechTurn(params: {
     const interaction = await ai.interactions.create({
       model: TTS_MODEL,
       input: params.text,
+      store: false,
       response_modalities: ["audio"],
       generation_config: {
         speech_config: [{ voice, language: params.languageCode }],

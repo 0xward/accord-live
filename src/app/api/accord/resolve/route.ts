@@ -107,12 +107,15 @@ export async function POST(request: Request) {
         terms: updatedTerms,
         referenceDocument,
       }),
-      calculateFinancialExposure({
-        apiKey,
-        dealTitle: data.dealTitle,
-        terms: updatedTerms,
-        referenceDocument,
-      }),
+      Promise.race([
+        calculateFinancialExposure({
+          apiKey,
+          dealTitle: data.dealTitle,
+          terms: updatedTerms,
+          referenceDocument,
+        }).catch(() => null),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 10_000)),
+      ]),
     ]);
 
     const telemetry: TelemetryEntry = {

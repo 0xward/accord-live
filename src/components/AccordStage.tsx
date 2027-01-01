@@ -331,13 +331,16 @@ export default function AccordStage() {
       text: string;
       existingTranslatedText?: string;
       mode: "live-voice" | "rehearsal" | "typed";
-    }) => {
-      if (!params.text.trim()) return;
-      if (!ensureApiKeyAvailable()) return;
+    }): Promise<boolean> => {
+      if (!params.text.trim()) return false;
+      if (!ensureApiKeyAvailable()) return false;
 
       setErrorBanner(null);
       setProcessingSide(params.side);
       setSavedAccordId(null);
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 35_000);
 
       try {
         const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -348,6 +351,7 @@ export default function AccordStage() {
         const response = await fetch("/api/accord/process-turn", {
           method: "POST",
           headers,
+          signal: controller.signal,
           body: JSON.stringify({
             side: params.side,
             dealTitle: title,
@@ -407,9 +411,16 @@ export default function AccordStage() {
             targetSetter,
           );
         }
+        return true;
       } catch (err) {
-        setErrorBanner(err instanceof Error ? err.message : "Failed to process turn.");
+        if (err instanceof Error && err.name === "AbortError") {
+          setErrorBanner("Request timed out — please tap again to retry.");
+        } else {
+          setErrorBanner(err instanceof Error ? err.message : "Failed to process turn.");
+        }
+        return false;
       } finally {
+        clearTimeout(timeoutId);
         setProcessingSide(null);
       }
     },
@@ -824,12 +835,14 @@ export default function AccordStage() {
     if (!activeScenario) return;
     const nextTurn = activeScenario.turns[rehearsalStep];
     if (!nextTurn) return;
-    setRehearsalStep((s) => s + 1);
-    await submitTurn({
+    const ok = await submitTurn({
       side: nextTurn.side,
       text: nextTurn.text,
       mode: "rehearsal",
     });
+    if (ok) {
+      setRehearsalStep((s) => s + 1);
+    }
   };
 
   const handleSaveToArchive = async () => {

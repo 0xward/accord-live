@@ -1,5 +1,7 @@
 # AccordLive
 
+[![CI](https://github.com/0xward/accord-live/actions/workflows/ci.yml/badge.svg)](https://github.com/0xward/accord-live/actions/workflows/ci.yml)
+
 **Speak your language. Hear their voice. Catch every hidden ambiguity and contract contradiction before you shake on it.**
 
 - **Live Demo:** [https://accord-live.vercel.app](https://accord-live.vercel.app/)
@@ -154,31 +156,36 @@ Open `http://localhost:8080`.
 | `RATE_LIMIT_PER_DAY` | No | Per-IP daily limit protecting shared demo key (default `120`) |
 | `RATE_LIMIT_GLOBAL_PER_DAY` | No | Global daily cap protecting shared demo key (default `1000`) |
 
-### Production Build & Typecheck
+### Testing, Security Audit & Production Build
 
 ```bash
-npm run typecheck
-npm run build
+npm test              # Node 22 unit test suite (calibration, SHA-256 tamper check, dossiers, room sync)
+npm run typecheck     # Strict TypeScript check
+npm run lint:rules    # Firebase Firestore security rules static audit
+npm run build         # Next.js production build
 npm start
 ```
 
 ---
 
-## Security & Public Demo Safeguards
+## Security, Responsible AI & Public Demo Safeguards
 
+- **Human-in-the-Loop Confirmation Aid:** AccordLive surfaces hidden cross-language ambiguities, written-vs-spoken conflicts, and financial exposure estimates for **human review and explicit bilateral confirmation**. It is a commercial confirmation aid, not autonomous legal execution or formal legal counsel.
 - **Zero Client Key Exposure:** `GEMINI_API_KEY` stays strictly server-side; live browser audio connects via single-use, 20-minute constrained ephemeral tokens from `/api/translate/token`.
 - **Abuse & Quota Protection:** `src/lib/rate-limit.ts` enforces per-IP minute/daily caps and a global daily cap on shared-key traffic, while allowing Bring-Your-Own-Key (`x-gemini-api-key`) requests to bypass shared quotas.
-- **Scoped Firestore Archival:** Optional Google Sign-In archival enforces strict per-user `request.auth.uid == resource.data.userId` ownership rules in `firestore.rules`.
+- **Scoped Firestore Archival:** Optional Google Sign-In archival enforces strict per-user `request.auth.uid == resource.data.userId` ownership rules in `firestore.rules` (audited automatically on every push in `.github/workflows/ci.yml`).
 
 ---
 
 ## Repository Structure
 
 ```text
+.github/workflows/ci.yml               GitHub Actions CI (unit tests, typecheck, rules audit, build)
 docs/screenshots/                      Live 1440px UI screenshots used in documentation
+tests/accord.test.ts                   Node 22 unit tests (Drift Risk math, SHA-256 seal, dossiers, sync)
 public/
   audio-capture-worklet.js             16kHz PCM AudioWorklet resampler + RMS meter
-  crafts/                              Original studio photography for Indonesian craft export lots
+  crafts/                              Authentic roadside Indonesian woodcraft workshop photography
 src/
   app/
     page.tsx                           Zero-login entry rendering AccordStage
@@ -190,9 +197,11 @@ src/
     CraftLightboxModal.tsx             Click-to-zoom craft inspection lightbox (100%–275%) with Close button
     DisputeGuardCard.tsx               Redline intercept: Document diff, USD exposure & voice co-pilot
     HowItWorksModal.tsx                Editorial Quick Guide & calibrated Drift Risk / pipeline modal
-    AccordMemoModal.tsx                Perforated SHA-256 export seal ticket, Markdown/PDF & Firestore archive
+    AccordMemoModal.tsx                Printable SHA-256 addendum, signature block, Markdown/PDF & archive
     InviteRoomModal.tsx                Two-device live room invite dialog
   lib/
+    addendum.ts                        Canonical SHA-256 seal, Markdown addendum & signature builder
+    calibration.ts                     Pure deterministic Drift Risk weighted calibration engine
     gemini.ts                          Typed @google/genai SDK client (v1 & v1beta)
     live-translate-client.ts           Browser WebSocket + Web Audio ring-buffer player
     rate-limit.ts                      Public demo IP + global daily quota protection

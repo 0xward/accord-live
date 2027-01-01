@@ -11,6 +11,7 @@ import type {
   ReferenceDocument,
   Utterance,
 } from "./types";
+import { computeCalibratedDriftRisk } from "./calibration";
 import { SUPPORTED_LANGUAGES } from "./types";
 
 export const FAST_COMPILER_MODEL =
@@ -665,29 +666,12 @@ export async function auditNegotiationDecisions(params: {
     },
   );
 
-  const maxSignalProb = signals.reduce((max, s) => Math.max(max, s.probability), 0);
-  const avgTopTwo = [...signals]
-    .sort((a, b) => b.probability - a.probability)
-    .slice(0, 2)
-    .reduce((sum, s, _, arr) => sum + s.probability / arr.length, 0);
-
   const readinessAns = answers.deal_readiness;
   const rawScore = typeof readinessAns?.score === "number" ? readinessAns.score : 2;
-  const readinessScore = Math.max(0, Math.min(4, rawScore));
-  const readinessNormalizedRisk = 1 - readinessScore / 4;
-  const overallRisk = Math.max(
-    0.02,
-    Math.min(0.99, maxSignalProb * 0.55 + avgTopTwo * 0.25 + readinessNormalizedRisk * 0.2),
+  const { overallRisk, readinessScore, readinessLabel } = computeCalibratedDriftRisk(
+    signals,
+    rawScore,
   );
-
-  const readinessLabels = [
-    "Critical Dispute Risk",
-    "High Ambiguity",
-    "Needs Clarification",
-    "Mostly Aligned",
-    "Verified Safe to Lock",
-  ];
-  const readinessLabel = readinessLabels[Math.round(readinessScore)] ?? "Needs Clarification";
 
   const primaryChoice = answers.primary_hazard?.choice ?? "none_clear";
   const usage = (result as { usage?: { total_input_tokens?: number; total_output_tokens?: number } })
@@ -695,7 +679,7 @@ export async function auditNegotiationDecisions(params: {
 
   return {
     overallRisk,
-    readinessScore: Number((readinessScore + 1).toFixed(2)),
+    readinessScore,
     readinessLabel,
     readinessConfidence:
       typeof readinessAns?.confidence === "number" ? readinessAns.confidence : 0.75,

@@ -1037,7 +1037,11 @@ export default function AccordStage() {
           ZONE 1: DARK CHARCOAL TEAK GALLERY & BRAUN ACOUSTIC STAGE
           High-contrast dark stage inspired by craft audio/gallery studios
          ===================================================================== */}
-      <div className="stage-grille border-b-[3px] border-[#11100e] text-[var(--stage-ink)]">
+      <div
+        className={`stage-grille border-b-[3px] border-[#11100e] text-[var(--stage-ink)] ${
+          memoOpen ? "no-print" : ""
+        }`}
+      >
         {/* 1A. Quiet Masthead */}
         <header className="border-b border-[var(--stage-rule)] bg-[#141210]/85 backdrop-blur-sm">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-3.5 sm:px-8">
@@ -1593,7 +1597,11 @@ export default function AccordStage() {
           ZONE 2: WARM ARCHIVAL PAPER NEGOTIATION TABLE (64%) + SPOKEN RECORD (36%)
           Crisp light-paper contrast for reading clauses, redlines & sealing
          ===================================================================== */}
-      <main className="mx-auto grid w-full max-w-[1440px] flex-1 lg:grid-cols-[minmax(0,1.75fr)_minmax(320px,1fr)]">
+      <main
+        className={`mx-auto grid w-full max-w-[1440px] flex-1 lg:grid-cols-[minmax(0,1.75fr)_minmax(320px,1fr)] ${
+          memoOpen ? "no-print" : ""
+        }`}
+      >
         {/* HERO LEFT/CENTER — THE LIVING BILINGUAL ACCORD SHEET */}
         <section className="flex flex-col border-b border-[var(--rule-strong)] bg-[var(--paper-sheet)] px-5 py-6 sm:px-9 lg:border-b-0 lg:border-r">
           {/* Document Masthead with Active Craft Lot Visual Anchor */}
@@ -2034,6 +2042,8 @@ export default function AccordStage() {
       <AccordMemoModal
         open={memoOpen}
         title={title}
+        lotCode={activeScenario?.lotCode}
+        origin={activeScenario?.origin}
         partyAName={partyAName}
         partyBName={partyBName}
         partyALangLabel={langLabel(partyALang)}

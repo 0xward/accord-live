@@ -1,6 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import {
+  buildBilingualMarkdown,
+  buildCanonicalSealPayload,
+  computeSha256Seal,
+  CONFIRMATION_AID_NOTICE,
+  formatMoney,
+} from "@/lib/addendum";
 import type {
   BilingualTerm,
   CalibratedAudit,
@@ -11,6 +18,8 @@ import type {
 interface AccordMemoModalProps {
   open: boolean;
   title: string;
+  lotCode?: string;
+  origin?: string;
   partyAName: string;
   partyBName: string;
   partyALangLabel: string;
@@ -29,97 +38,11 @@ interface AccordMemoModalProps {
   onSaveArchive: () => void;
 }
 
-function formatMoney(amount: number, currency = "USD"): string {
-  const safeCurrency = /^[A-Z]{3}$/.test(currency) ? currency : "USD";
-  try {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: safeCurrency,
-      maximumFractionDigits: 0,
-    }).format(amount);
-  } catch {
-    return `${currency} ${Math.round(amount).toLocaleString("en-US")}`;
-  }
-}
-
-export function buildBilingualMarkdown(params: {
-  title: string;
-  partyAName: string;
-  partyBName: string;
-  partyALangLabel: string;
-  partyBLangLabel: string;
-  referenceDocument: ReferenceDocument | null;
-  terms: BilingualTerm[];
-  peakRisk: number;
-  residualRisk: number;
-  protectedAmount: number;
-  currency: string;
-  sha256Seal: string;
-  sealedAt: string;
-}): string {
-  const caughtCount = params.terms.filter((t) => Boolean(t.guard)).length;
-  const conflicts = params.terms.filter((t) => Boolean(t.guard?.documentContradiction));
-
-  const lines = [
-    `# Tamper-Evident Bilingual Accord Addendum — ${params.title}`,
-    "",
-    `- **Party A (${params.partyALangLabel}):** ${params.partyAName}`,
-    `- **Party B (${params.partyBLangLabel}):** ${params.partyBName}`,
-    ...(params.referenceDocument
-      ? [
-          `- **Attached Reference Document:** ${params.referenceDocument.fileName} (${params.referenceDocument.documentType}, ${formatMoney(params.referenceDocument.declaredDealValue, params.referenceDocument.currency)})`,
-        ]
-      : []),
-    `- **Calibrated Misunderstanding Risk:** ${Math.round(params.peakRisk * 100)}% peak → ${Math.round(params.residualRisk * 100)}% residual`,
-    `- **Financial Exposure Protected:** ${formatMoney(params.protectedAmount, params.currency)}`,
-    `- **Ambiguities Caught & Addressed:** ${caughtCount}`,
-    `- **SHA-256 Verification Seal:** \`${params.sha256Seal || "pending"}\``,
-    `- **Sealed At (UTC):** ${params.sealedAt}`,
-    "",
-    "## Agreed Bilingual Terms",
-    "",
-    `| Clause | ${params.partyALangLabel} (Party A) | ${params.partyBLangLabel} (Party B) | Status |`,
-    "|---|---|---|---|",
-    ...params.terms.map(
-      (term, idx) =>
-        `| §${String(idx + 1).padStart(2, "0")} ${term.category} | **${term.titleA}:** ${term.valueA} | **${term.titleB}:** ${term.valueB} | ${term.status.toUpperCase()} |`,
-    ),
-    "",
-  ];
-
-  if (conflicts.length > 0) {
-    lines.push("## Spoken-vs-Document Conflict Resolution Log", "");
-    for (const term of conflicts) {
-      const c = term.guard?.documentContradiction;
-      if (!c) continue;
-      lines.push(
-        `- **${c.documentName} (${c.section})**: Written document stated *"${c.documentExcerpt}"* vs. spoken claim *"${c.spokenClaim}"*. **Variance:** ${c.conflictSummary} **Final Locked Clause (${params.partyBLangLabel}):** ${term.valueB}`,
-      );
-    }
-    lines.push("");
-  }
-
-  lines.push("## Ambiguities Intercepted by Dispute Guard", "");
-
-  const guarded = params.terms.filter((t) => Boolean(t.guard));
-  if (guarded.length === 0) {
-    lines.push("No high-risk translation ambiguities remained unresolved.");
-  } else {
-    for (const term of guarded) {
-      lines.push(
-        `- **${term.guard?.headlineB}** (*${term.guard?.headlineA}*): ${
-          term.guard?.resolvedOptionId ? "Resolved & locked" : "Pending confirmation"
-        } — Final (${params.partyBLangLabel}): ${term.valueB} | Final (${params.partyALangLabel}): ${term.valueA}`,
-      );
-    }
-  }
-
-  return lines.join("\n");
-}
-
 export default function AccordMemoModal({
   open,
   title,
+  lotCode,
+  origin,
   partyAName,
   partyBName,
   partyALangLabel,
@@ -147,36 +70,22 @@ export default function AccordMemoModal({
 
   const canonicalPayload = useMemo(
     () =>
-      JSON.stringify({
+      buildCanonicalSealPayload({
         title,
+        lotCode,
         partyAName,
         partyBName,
         partyALangLabel,
         partyBLangLabel,
-        referenceDocument: referenceDocument
-          ? {
-              fileName: referenceDocument.fileName,
-              declaredDealValue: referenceDocument.declaredDealValue,
-              currency: referenceDocument.currency,
-            }
-          : null,
-        peakRisk: Number(effectivePeak.toFixed(3)),
-        residualRisk: Number(residualRisk.toFixed(3)),
-        protectedAmount: Math.round(protectedAmount),
-        terms: terms.map((t) => ({
-          id: t.id,
-          category: t.category,
-          titleA: t.titleA,
-          valueA: t.valueA,
-          titleB: t.titleB,
-          valueB: t.valueB,
-          status: t.status,
-          resolvedOptionId: t.guard?.resolvedOptionId ?? null,
-          documentSection: t.guard?.documentContradiction?.section ?? null,
-        })),
+        referenceDocument,
+        peakRisk: effectivePeak,
+        residualRisk,
+        protectedAmount,
+        terms,
       }),
     [
       title,
+      lotCode,
       partyAName,
       partyBName,
       partyALangLabel,
@@ -191,17 +100,22 @@ export default function AccordMemoModal({
 
   useEffect(() => {
     if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) return;
     let cancelled = false;
     const stamp = new Date().toISOString();
     setSealedAt(stamp);
 
     async function computeSeal() {
       try {
-        const encoded = new TextEncoder().encode(`${canonicalPayload}|${stamp.slice(0, 16)}`);
-        const digestBuffer = await crypto.subtle.digest("SHA-256", encoded);
-        const hex = Array.from(new Uint8Array(digestBuffer))
-          .map((b) => b.toString(16).padStart(2, "0"))
-          .join("");
+        const hex = await computeSha256Seal(canonicalPayload, stamp);
         if (!cancelled) setSealHash(hex);
       } catch {
         if (!cancelled) setSealHash("unavailable-in-non-secure-context");
@@ -224,6 +138,8 @@ export default function AccordMemoModal({
 
   const markdown = buildBilingualMarkdown({
     title,
+    lotCode,
+    origin,
     partyAName,
     partyBName,
     partyALangLabel,
@@ -256,17 +172,21 @@ export default function AccordMemoModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#151412]/55 p-4 backdrop-blur-[2px]"
+      className="print-modal-root fixed inset-0 z-50 flex items-center justify-center bg-[#151412]/55 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Verified Bilingual Accord Memo"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="print-sheet relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden border border-[var(--rule-strong)] bg-[var(--paper-sheet)] text-[var(--ink)] shadow-[0_32px_90px_rgba(21,20,18,0.28)]">
         {/* Document Header */}
         <div className="flex items-start justify-between gap-4 border-b border-[var(--rule-strong)] px-8 py-6">
           <div>
             <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--forest)]">
-              Tamper-Evident Bilateral Contract Addendum
+              Tamper-Evident Bilateral Confirmation Addendum
+              {lotCode ? ` · ${lotCode}` : ""}
             </p>
             <h2 className="mt-1.5 font-serif text-3xl font-normal tracking-tight text-[var(--ink)]">
               {title}
@@ -274,9 +194,13 @@ export default function AccordMemoModal({
             <p className="mt-1 text-xs text-[var(--ink-muted)]">
               Between <strong className="font-medium text-[var(--ink)]">{partyAName}</strong> ({partyALangLabel}) and{" "}
               <strong className="font-medium text-[var(--ink)]">{partyBName}</strong> ({partyBLangLabel})
+              {origin && <>{" · "}{origin}</>}
               {referenceDocument && (
                 <>
                   {" · "}Ref: <strong className="font-medium text-[var(--ink)]">{referenceDocument.fileName}</strong>
+                  {referenceDocument.declaredDealValue > 0 && (
+                    <> ({formatMoney(referenceDocument.declaredDealValue, referenceDocument.currency)})</>
+                  )}
                 </>
               )}
             </p>
@@ -291,9 +215,9 @@ export default function AccordMemoModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-6 overflow-y-auto px-8 py-6">
+        <div className="print-scroll-body flex-1 space-y-6 overflow-y-auto px-8 py-6">
           {/* 4-Column Risk & Financial Ledger Row */}
-          <div className="grid gap-y-4 divide-[var(--rule)] border-y border-[var(--rule)] py-4 sm:grid-cols-4 sm:divide-x">
+          <div className="print-avoid-break grid gap-y-4 divide-[var(--rule)] border-y border-[var(--rule)] py-4 sm:grid-cols-4 sm:divide-x">
             <div className="sm:pr-4">
               <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
                 Calibrated Drift Risk
@@ -337,7 +261,7 @@ export default function AccordMemoModal({
             </div>
           </div>
 
-          {/* Upgrade 4: Perforated Workshop Certificate SHA-256 Seal (inspired by tactile craft tickets) */}
+          {/* Perforated Workshop Certificate SHA-256 Seal */}
           <div className="ticket-seal px-7 py-4 text-[var(--ink)]">
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-dashed border-[#1a1816]/35 pb-2">
               <span className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#1a1816]">
@@ -368,7 +292,7 @@ export default function AccordMemoModal({
                   const conflict = term.guard?.documentContradiction;
                   if (!conflict) return null;
                   return (
-                    <div key={`conflict-${term.id}`} className="py-3.5 text-xs">
+                    <div key={`conflict-${term.id}`} className="print-avoid-break py-3.5 text-xs">
                       <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.12em]">
                         <span className="font-semibold text-[var(--ink)]">
                           {conflict.documentName} · {conflict.section}
@@ -418,7 +342,7 @@ export default function AccordMemoModal({
             </div>
             <div className="divide-y divide-[var(--rule)]">
               {terms.map((term, idx) => (
-                <div key={term.id} className="grid gap-4 py-4 sm:grid-cols-2">
+                <div key={term.id} className="print-avoid-break grid gap-4 py-4 sm:grid-cols-2">
                   <div className="pr-4">
                     <div className="flex items-baseline gap-2">
                       <span className="font-mono text-[11px] text-[var(--ink-faint)] tabular">
@@ -458,17 +382,55 @@ export default function AccordMemoModal({
             </div>
           </div>
 
+          {/* Printable Bilateral Signature Block */}
+          <div className="print-avoid-break border-t border-[var(--rule-strong)] pt-5">
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
+              Bilateral Confirmation Signatures
+            </p>
+            <div className="mt-4 grid gap-6 sm:grid-cols-2">
+              <div className="rounded-[3px] border border-[var(--rule)] bg-[var(--paper-tint)]/55 p-4">
+                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
+                  Party A · {partyALangLabel}
+                </p>
+                <p className="mt-0.5 font-serif text-base font-medium text-[var(--ink)]">
+                  {partyAName}
+                </p>
+                <div className="mt-8 border-b border-[var(--rule-strong)]" />
+                <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-[var(--ink-faint)]">
+                  <span>Authorized Signature / Workshop Stamp</span>
+                  <span>Date: ____ / ____ / 2027</span>
+                </div>
+              </div>
+              <div className="rounded-[3px] border border-[var(--rule)] bg-[var(--paper-tint)]/55 p-4">
+                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
+                  Party B · {partyBLangLabel}
+                </p>
+                <p className="mt-0.5 font-serif text-base font-medium text-[var(--ink)]">
+                  {partyBName}
+                </p>
+                <div className="mt-8 border-b border-[var(--rule-strong)]" />
+                <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-[var(--ink-faint)]">
+                  <span>Authorized Signature / Buyer Confirmation</span>
+                  <span>Date: ____ / ____ / 2027</span>
+                </div>
+              </div>
+            </div>
+            <p className="mt-4 text-[11px] leading-relaxed text-[var(--ink-faint)]">
+              {CONFIRMATION_AID_NOTICE}
+            </p>
+          </div>
+
           {archiveError && (
             <div
               role="alert"
-              className="border-l-2 border-[var(--vermilion)] bg-[var(--paper-redline)] px-4 py-3 text-xs text-[var(--vermilion)]"
+              className="no-print border-l-2 border-[var(--vermilion)] bg-[var(--paper-redline)] px-4 py-3 text-xs text-[var(--vermilion)]"
             >
               {archiveError}
             </div>
           )}
 
           {authFallbackUrl && (
-            <div className="border-l-2 border-[var(--ink)] bg-[var(--paper-tint)] px-4 py-3 text-xs text-[var(--ink)]">
+            <div className="no-print border-l-2 border-[var(--ink)] bg-[var(--paper-tint)] px-4 py-3 text-xs text-[var(--ink)]">
               Sign-in popups can be blocked inside embedded previews.{" "}
               <a
                 href={authFallbackUrl}

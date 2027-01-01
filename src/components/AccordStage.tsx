@@ -22,9 +22,11 @@ import {
   Users,
   Volume2,
   VolumeX,
+  ZoomIn,
 } from "lucide-react";
 import AcousticRibbon from "./AcousticRibbon";
 import AccordMemoModal from "./AccordMemoModal";
+import CraftLightboxModal, { type LightboxImageData } from "./CraftLightboxModal";
 import DisputeGuardCard from "./DisputeGuardCard";
 import HowItWorksModal from "./HowItWorksModal";
 import InviteRoomModal from "./InviteRoomModal";
@@ -143,6 +145,7 @@ export default function AccordStage() {
   const [archiveOpen, setArchiveOpen] = useState<boolean>(false);
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const [helpTab, setHelpTab] = useState<"guide" | "drift">("guide");
+  const [lightboxImage, setLightboxImage] = useState<LightboxImageData | null>(null);
   const [keyModalOpen, setKeyModalOpen] = useState<boolean>(false);
   const [signalsExpanded, setSignalsExpanded] = useState<boolean>(false);
 
@@ -1133,23 +1136,48 @@ export default function AccordStage() {
               {NEGOTIATION_SCENARIOS.map((sc) => {
                 const isSelected = scenarioId === sc.id;
                 return (
-                  <button
+                  <div
                     key={sc.id}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => selectScenario(sc.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        selectScenario(sc.id);
+                      }
+                    }}
                     className={`group flex cursor-pointer items-center gap-3 rounded-[4px] border p-2 text-left transition ${
                       isSelected
                         ? "border-[var(--gold)] bg-[#2a251f] shadow-[0_2px_0_rgba(234,210,154,0.35),0_6px_18px_rgba(0,0,0,0.35)]"
                         : "border-[var(--stage-rule)] bg-[#1f1c19]/90 hover:border-[var(--gold)]/60 hover:bg-[#27231e]"
                     }`}
                   >
-                    <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded-[3px] border border-white/10 bg-[#12110f]">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setLightboxImage({
+                          src: sc.imageUrl,
+                          title: sc.title,
+                          lotCode: sc.lotCode,
+                          origin: sc.origin,
+                          specLine: sc.specLine,
+                        });
+                      }}
+                      title={`Zoom photo: ${sc.title}`}
+                      aria-label={`Zoom photo of ${sc.title}`}
+                      className="group/thumb relative h-16 w-20 shrink-0 cursor-zoom-in overflow-hidden rounded-[3px] border border-white/15 bg-[#12110f]"
+                    >
                       <img
                         src={sc.imageUrl}
                         alt={sc.title}
-                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        className="h-full w-full object-cover transition duration-300 group-hover/thumb:scale-110"
                       />
-                    </div>
+                      <span className="absolute right-1 bottom-1 flex h-5 w-5 items-center justify-center rounded-[2px] bg-[#141210]/80 text-[var(--gold)] opacity-80 transition group-hover/thumb:bg-[#141210] group-hover/thumb:opacity-100">
+                        <ZoomIn className="h-3 w-3" strokeWidth={2} />
+                      </span>
+                    </button>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.12em]">
                         <span className={isSelected ? "font-semibold text-[var(--gold)]" : "text-[var(--stage-muted)]"}>
@@ -1166,7 +1194,7 @@ export default function AccordStage() {
                         {formatMoney(sc.referenceDocument.declaredDealValue, sc.referenceDocument.currency)} · {sc.origin.split("→")[1]?.trim() || sc.origin}
                       </p>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
 
@@ -1588,19 +1616,28 @@ export default function AccordStage() {
               {activeLotImage ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    if (scenarioId === "custom") productPhotoInputRef.current?.click();
-                  }}
-                  title={scenarioId === "custom" ? "Click to change product photo" : activeScenario?.title}
-                  className={`relative h-16 w-20 shrink-0 overflow-hidden rounded-[4px] border border-[var(--rule-strong)] bg-[#1a1816] shadow-sm ${
-                    scenarioId === "custom" ? "cursor-pointer hover:opacity-90" : "cursor-default"
-                  }`}
+                  onClick={() =>
+                    setLightboxImage({
+                      src: activeLotImage,
+                      title,
+                      lotCode: activeScenario?.lotCode,
+                      origin: activeScenario?.origin,
+                      specLine: activeScenario?.specLine,
+                      canChangePhoto: scenarioId === "custom",
+                    })
+                  }
+                  title="Click to inspect & zoom craft photo"
+                  aria-label={`Inspect and zoom photo of ${title}`}
+                  className="group relative h-16 w-20 shrink-0 cursor-zoom-in overflow-hidden rounded-[4px] border border-[var(--rule-strong)] bg-[#1a1816] shadow-sm"
                 >
                   <img
                     src={activeLotImage}
                     alt={title}
-                    className="h-full w-full object-cover"
+                    className="h-full w-full object-cover transition duration-300 group-hover:scale-110"
                   />
+                  <span className="absolute right-1 bottom-1 flex h-5 w-5 items-center justify-center rounded-[2px] bg-[#141210]/80 text-[var(--gold)] opacity-85 transition group-hover:bg-[#141210] group-hover:opacity-100">
+                    <ZoomIn className="h-3 w-3" strokeWidth={2} />
+                  </span>
                 </button>
               ) : (
                 <button
@@ -2026,6 +2063,12 @@ export default function AccordStage() {
         open={helpOpen}
         initialTab={helpTab}
         onClose={() => setHelpOpen(false)}
+      />
+
+      <CraftLightboxModal
+        image={lightboxImage}
+        onClose={() => setLightboxImage(null)}
+        onChangePhoto={() => productPhotoInputRef.current?.click()}
       />
 
       {/* API Key Modal */}

@@ -187,6 +187,7 @@ src/
   components/
     AccordStage.tsx                    Hybrid dark craft gallery + archival cotton-paper bilateral table
     AcousticRibbon.tsx                 60 FPS HTML5 Canvas calligraphic oscilloscope
+    CraftLightboxModal.tsx             Click-to-zoom craft inspection lightbox (100%–275%) with Close button
     DisputeGuardCard.tsx               Redline intercept: Document diff, USD exposure & voice co-pilot
     HowItWorksModal.tsx                Editorial Quick Guide & calibrated Drift Risk / pipeline modal
     AccordMemoModal.tsx                Perforated SHA-256 export seal ticket, Markdown/PDF & Firestore archive

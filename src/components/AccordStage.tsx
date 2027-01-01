@@ -281,7 +281,21 @@ export default function AccordStage() {
         if (snapshot.referenceDocument !== undefined) {
           setReferenceDocument(snapshot.referenceDocument);
         }
-        setUtterances(snapshot.utterances);
+        setUtterances((prev) => {
+          const localAudioById = new Map(
+            prev
+              .filter((u) => Boolean(u.audioBase64))
+              .map((u) => [
+                u.id,
+                { audioBase64: u.audioBase64, audioMimeType: u.audioMimeType },
+              ]),
+          );
+          return snapshot.utterances.map((u) => {
+            if (u.audioBase64) return u;
+            const localAudio = localAudioById.get(u.id);
+            return localAudio ? { ...u, ...localAudio } : u;
+          });
+        });
         setTerms(snapshot.terms);
         setAudit(snapshot.audit);
         if (snapshot.exposure !== undefined) {
@@ -305,6 +319,7 @@ export default function AccordStage() {
   const broadcastRoomState = useCallback(
     async (override?: Partial<RoomSnapshot>) => {
       if (!roomId || suppressSyncRef.current) return;
+      const rawUtterances = override?.utterances ?? utterances;
       const snapshot: RoomSnapshot = {
         roomId,
         title: override?.title ?? title,
@@ -317,7 +332,11 @@ export default function AccordStage() {
           override?.referenceDocument !== undefined
             ? override.referenceDocument
             : referenceDocument,
-        utterances: override?.utterances ?? utterances,
+        utterances: rawUtterances.map((u) => ({
+          ...u,
+          audioBase64: undefined,
+          audioMimeType: undefined,
+        })),
         terms: override?.terms ?? terms,
         audit: override?.audit !== undefined ? override.audit : audit,
         exposure: override?.exposure !== undefined ? override.exposure : exposure,
@@ -424,11 +443,12 @@ export default function AccordStage() {
           return false;
         }
 
-        const nextUtterances = [...utterances, payload.utterance];
+        const compiledUtteranceForState = payload.utterance;
+        const nextUtterances = [...utterances, compiledUtteranceForState];
         const nextPeak = Math.max(peakRisk, payload.audit.overallRisk);
         const nextExposure = payload.exposure !== undefined ? payload.exposure : exposure;
 
-        setUtterances(nextUtterances);
+        setUtterances((prev) => [...prev, compiledUtteranceForState]);
         setTerms(payload.terms);
         setAudit(payload.audit);
         if (payload.exposure !== undefined) {

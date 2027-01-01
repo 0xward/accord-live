@@ -5,7 +5,7 @@ import {
   extractAndTranslateTurn,
   resolveApiKey,
 } from "@/lib/gemini";
-import { sanitizeClientError } from "@/lib/key-pool";
+import { sanitizeClientError } from "@/lib/retry";
 import { enforcePublicRateLimit } from "@/lib/rate-limit";
 import type {
   BilingualTerm,

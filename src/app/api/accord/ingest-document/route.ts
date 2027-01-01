@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ingestReferenceDocument, resolveApiKey } from "@/lib/gemini";
-import { sanitizeClientError } from "@/lib/key-pool";
+import { sanitizeClientError } from "@/lib/retry";
 import { enforcePublicRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";

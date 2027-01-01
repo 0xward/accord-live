@@ -12,7 +12,7 @@ import type {
   Utterance,
 } from "./types";
 import { computeCalibratedDriftRisk } from "./calibration";
-import { getServerApiKeys, withKeyFailover } from "./key-pool";
+import { withTransientRetry } from "./retry";
 import { SUPPORTED_LANGUAGES } from "./types";
 
 export const FAST_COMPILER_MODEL =
@@ -26,20 +26,9 @@ export const TTS_MODEL = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-lite-
 export function resolveApiKey(requestHeaderKey?: string | null): string | null {
   const header = requestHeaderKey?.trim();
   if (header && header.length >= 16) return header;
-  return getServerApiKeys()[0] ?? null;
-}
-
-export function getServerKeyStatus(): {
-  configured: boolean;
-  count: number;
-  failoverConfigured: boolean;
-} {
-  const keys = getServerApiKeys();
-  return {
-    configured: keys.length > 0,
-    count: keys.length,
-    failoverConfigured: keys.length > 1,
-  };
+  const envKey = process.env.GEMINI_API_KEY?.trim();
+  if (envKey && envKey.length >= 16) return envKey;
+  return null;
 }
 
 export function getLanguageLabel(code: string): string {
@@ -52,6 +41,11 @@ export async function mintLiveTranslateToken(params: {
   targetLang: string;
   glossaryContext?: string;
 }): Promise<{ token: string; model: string; expiresInSeconds: number }> {
+  const ai = new GoogleGenAI({
+    apiKey: params.apiKey,
+    httpOptions: { apiVersion: "v1beta" },
+  });
+
   const targetLabel = getLanguageLabel(params.targetLang);
   const sourceLabel = getLanguageLabel(params.sourceLang);
 
@@ -65,12 +59,8 @@ export async function mintLiveTranslateToken(params: {
 
   const expireTime = new Date(Date.now() + 20 * 60 * 1000).toISOString();
 
-  const authToken = await withKeyFailover(params.apiKey, async (activeKey) => {
-    const ai = new GoogleGenAI({
-      apiKey: activeKey,
-      httpOptions: { apiVersion: "v1beta" },
-    });
-    return ai.authTokens.create({
+  const authToken = await withTransientRetry(() =>
+    ai.authTokens.create({
       config: {
         uses: 1,
         expireTime,
@@ -88,8 +78,8 @@ export async function mintLiveTranslateToken(params: {
           } as Record<string, unknown>,
         },
       },
-    });
-  });
+    }),
+  );
 
   if (!authToken?.name) {
     throw new Error("Gemini API returned an empty ephemeral auth token.");
@@ -137,6 +127,7 @@ export async function ingestReferenceDocument(params: {
   textContent?: string;
 }): Promise<{ document: ReferenceDocument; latencyMs: number; model: string }> {
   const started = Date.now();
+  const ai = new GoogleGenAI({ apiKey: params.apiKey });
 
   const instructionText = [
     `Analyze the attached commercial document ("${params.fileName}") for a cross-language negotiation table.`,
@@ -166,9 +157,8 @@ export async function ingestReferenceDocument(params: {
 
   inputParts.push({ type: "text", text: instructionText });
 
-  const interaction = await withKeyFailover(params.apiKey, async (activeKey) => {
-    const ai = new GoogleGenAI({ apiKey: activeKey });
-    return ai.interactions.create({
+  const interaction = await withTransientRetry(() =>
+    ai.interactions.create({
       model: COMPILER_MODEL,
       input: inputParts as never,
       store: false,
@@ -180,8 +170,8 @@ export async function ingestReferenceDocument(params: {
         mime_type: "application/json",
         schema: DOC_INGEST_SCHEMA,
       },
-    });
-  });
+    }),
+  );
 
   const rawText = interaction.output_text;
   if (!rawText) {
@@ -343,6 +333,7 @@ export async function extractAndTranslateTurn(params: {
   referenceDocument?: ReferenceDocument | null;
 }): Promise<CompiledTurnResult> {
   const started = Date.now();
+  const ai = new GoogleGenAI({ apiKey: params.apiKey });
 
   const langA = getLanguageLabel(params.partyALang);
   const langB = getLanguageLabel(params.partyBLang);
@@ -398,9 +389,8 @@ export async function extractAndTranslateTurn(params: {
     "7. Keep all clause titles (<=5 words), values (<=18 words), and rationales crisp and concise for low-latency live negotiation.",
   ].join("\n");
 
-  const interaction = await withKeyFailover(params.apiKey, async (activeKey) => {
-    const ai = new GoogleGenAI({ apiKey: activeKey });
-    return ai.interactions.create({
+  const interaction = await withTransientRetry(() =>
+    ai.interactions.create({
       model: FAST_COMPILER_MODEL,
       input: prompt,
       store: false,
@@ -412,8 +402,8 @@ export async function extractAndTranslateTurn(params: {
         mime_type: "application/json",
         schema: COMPILER_RESPONSE_SCHEMA,
       },
-    });
-  });
+    }),
+  );
 
   const rawText = interaction.output_text;
   if (!rawText) {
@@ -550,6 +540,10 @@ export async function auditNegotiationDecisions(params: {
   referenceDocument?: ReferenceDocument | null;
 }): Promise<CalibratedAudit> {
   const started = Date.now();
+  const ai = new GoogleGenAI({
+    apiKey: params.apiKey,
+    httpOptions: { apiVersion: "v1beta" },
+  });
 
   const docSummary = params.referenceDocument
     ? [
@@ -647,17 +641,13 @@ export async function auditNegotiationDecisions(params: {
     ],
   };
 
-  const result = await withKeyFailover(params.apiKey, async (activeKey) => {
-    const ai = new GoogleGenAI({
-      apiKey: activeKey,
-      httpOptions: { apiVersion: "v1beta" },
-    });
-    return ai.decisions.create({
+  const result = await withTransientRetry(() =>
+    ai.decisions.create({
       model: DECISION_MODEL,
       input: sharedInput,
       questions: questions as never,
-    });
-  });
+    }),
+  );
 
   const answers = (result.answers ?? {}) as Record<
     string,
@@ -750,6 +740,7 @@ export async function calculateFinancialExposure(params: {
   if (activeDisputes.length === 0) return null;
 
   const started = Date.now();
+  const ai = new GoogleGenAI({ apiKey: params.apiKey });
 
   const disputeText = activeDisputes
     .map((t) => {
@@ -784,22 +775,19 @@ export async function calculateFinancialExposure(params: {
   try {
     // Attempt live Google Search grounding on gemini-helium with a 5.5s budget
     const interaction = await Promise.race([
-      withKeyFailover(params.apiKey, async (activeKey) => {
-        const ai = new GoogleGenAI({ apiKey: activeKey });
-        return ai.interactions.create({
-          model: COMPILER_MODEL,
-          input: prompt,
-          store: false,
-          generation_config: {
-            thinking_level: "low",
-          },
-          tools: [{ type: "google_search" }],
-          response_format: {
-            type: "text",
-            mime_type: "application/json",
-            schema: EXPOSURE_SCHEMA,
-          },
-        });
+      ai.interactions.create({
+        model: COMPILER_MODEL,
+        input: prompt,
+        store: false,
+        generation_config: {
+          thinking_level: "low",
+        },
+        tools: [{ type: "google_search" }],
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: EXPOSURE_SCHEMA,
+        },
       }),
       new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error("search-timeout")), 5_500),
@@ -822,9 +810,8 @@ export async function calculateFinancialExposure(params: {
     // Fast structured fallback on gemini-3.5-flash-lite (~1s) so $ AT RISK always populates reliably
     groundedWithSearch = false;
     usedModel = FAST_COMPILER_MODEL;
-    const interaction = await withKeyFailover(params.apiKey, async (activeKey) => {
-      const ai = new GoogleGenAI({ apiKey: activeKey });
-      return ai.interactions.create({
+    const interaction = await withTransientRetry(() =>
+      ai.interactions.create({
         model: FAST_COMPILER_MODEL,
         input: prompt,
         store: false,
@@ -836,8 +823,8 @@ export async function calculateFinancialExposure(params: {
           mime_type: "application/json",
           schema: EXPOSURE_SCHEMA,
         },
-      });
-    });
+      }),
+    );
     rawText = interaction.output_text ?? null;
   }
 
@@ -917,6 +904,7 @@ export async function generateDiplomaticCounterOffer(params: {
   synthesizeAudio?: boolean;
 }): Promise<CounterOfferDraft> {
   const started = Date.now();
+  const ai = new GoogleGenAI({ apiKey: params.apiKey });
 
   const langA = getLanguageLabel(params.partyALang);
   const langB = getLanguageLabel(params.partyBLang);
@@ -951,9 +939,8 @@ export async function generateDiplomaticCounterOffer(params: {
     .filter(Boolean)
     .join("\n");
 
-  const interaction = await withKeyFailover(params.apiKey, async (activeKey) => {
-    const ai = new GoogleGenAI({ apiKey: activeKey });
-    return ai.interactions.create({
+  const interaction = await withTransientRetry(() =>
+    ai.interactions.create({
       model: FAST_COMPILER_MODEL,
       input: prompt,
       store: false,
@@ -965,8 +952,8 @@ export async function generateDiplomaticCounterOffer(params: {
         mime_type: "application/json",
         schema: COUNTER_OFFER_SCHEMA,
       },
-    });
-  });
+    }),
+  );
 
   const rawText = interaction.output_text;
   if (!rawText) {
@@ -1017,24 +1004,26 @@ export async function synthesizeSpeechTurn(params: {
   side: PartySide;
 }): Promise<{ audioBase64: string; mimeType: string; latencyMs: number; model: string } | null> {
   const started = Date.now();
+  const ai = new GoogleGenAI({
+    apiKey: params.apiKey,
+    httpOptions: { apiVersion: "v1beta" },
+  });
   const voice = params.side === "A" ? "Charon" : "Aoede";
 
   try {
-    const interaction = await withKeyFailover(params.apiKey, async (activeKey) => {
-      const ai = new GoogleGenAI({
-        apiKey: activeKey,
-        httpOptions: { apiVersion: "v1beta" },
-      });
-      return ai.interactions.create({
-        model: TTS_MODEL,
-        input: params.text,
-        store: false,
-        response_format: { type: "audio" },
-        generation_config: {
-          speech_config: [{ voice }],
-        } as Record<string, unknown>,
-      });
-    });
+    const interaction = await withTransientRetry(
+      () =>
+        ai.interactions.create({
+          model: TTS_MODEL,
+          input: params.text,
+          store: false,
+          response_format: { type: "audio" },
+          generation_config: {
+            speech_config: [{ voice }],
+          } as Record<string, unknown>,
+        }),
+      { maxRetries: 1, baseDelayMs: 900 },
+    );
 
     if (interaction.output_audio?.data) {
       return {

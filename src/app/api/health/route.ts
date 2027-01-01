@@ -3,7 +3,6 @@ import {
   COMPILER_MODEL,
   DECISION_MODEL,
   FAST_COMPILER_MODEL,
-  getServerKeyStatus,
   TRANSLATE_MODEL,
   TTS_MODEL,
 } from "@/lib/gemini";
@@ -11,12 +10,12 @@ import {
 export const runtime = "nodejs";
 
 export async function GET() {
-  const keyStatus = getServerKeyStatus();
+  const serverKeyConfigured = Boolean(
+    process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length >= 16,
+  );
   return NextResponse.json({
     status: "ok",
-    serverKeyConfigured: keyStatus.configured,
-    serverKeyCount: keyStatus.count,
-    failoverConfigured: keyStatus.failoverConfigured,
+    serverKeyConfigured,
     models: {
       liveTranslate: TRANSLATE_MODEL,
       accordCompiler: FAST_COMPILER_MODEL,

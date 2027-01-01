@@ -11,13 +11,10 @@ import {
 } from "../src/lib/addendum.ts";
 import { computeCalibratedDriftRisk } from "../src/lib/calibration.ts";
 import {
-  clearKeyCooldownsForTest,
-  getServerApiKeys,
-  isRetryableKeyError,
-  resolveApiKeyPool,
+  isTransientGeminiError,
   sanitizeClientError,
-  withKeyFailover,
-} from "../src/lib/key-pool.ts";
+  withTransientRetry,
+} from "../src/lib/retry.ts";
 import { getRoomSnapshot, subscribeToRoom, upsertRoomSnapshot } from "../src/lib/room-store.ts";
 import { getScenarioById, NEGOTIATION_SCENARIOS } from "../src/lib/scenarios.ts";
 import type { BilingualTerm, RoomSnapshot } from "../src/lib/types.ts";
@@ -219,93 +216,51 @@ describe("Two-Device Live Room Sync Store (room-store.ts)", () => {
   });
 });
 
-describe("Multi-Key Failover Pool & Error Sanitization (key-pool.ts)", () => {
-  const keyA = "AQ.PrimaryKeyForUnitTests000001";
-  const keyB = "AQ.FallbackKeyForUnitTests00002";
-  const byokKey = "AQ.CustomUserByokKeyTests000003";
+describe("Single-Key Exponential Backoff & Error Sanitization (retry.ts)", () => {
+  it("retries transient 429/503 spikes with exponential backoff and succeeds once recovered", async () => {
+    const delays: number[] = [];
+    let attempts = 0;
 
-  it("deduplicates primary, fallback, and comma-separated server keys while isolating BYOK headers", () => {
-    const env = {
-      GEMINI_API_KEY: keyA,
-      GEMINI_API_KEY_FALLBACK: keyB,
-      GEMINI_API_KEYS: `${keyB}, short, ${keyA}`,
-    };
-    assert.deepEqual(getServerApiKeys(env), [keyA, keyB]);
-    assert.deepEqual(resolveApiKeyPool(byokKey, env), [byokKey]);
-    assert.deepEqual(resolveApiKeyPool(null, env), [keyA, keyB]);
-  });
-
-  it("fails over automatically on 429 quota errors and cools down exhausted keys", async () => {
-    clearKeyCooldownsForTest();
-    const env = { GEMINI_API_KEY: keyA, GEMINI_API_KEY_FALLBACK: keyB };
-    const tried: string[] = [];
-
-    const first = await withKeyFailover(
-      keyA,
-      async (activeKey) => {
-        tried.push(activeKey);
-        if (activeKey === keyA) {
-          throw Object.assign(new Error("429 RESOURCE_EXHAUSTED"), { status: 429 });
+    const value = await withTransientRetry(
+      async () => {
+        attempts += 1;
+        if (attempts < 3) {
+          throw Object.assign(new Error("503 Service Unavailable"), { status: 503 });
         }
-        return "ok-from-fallback";
+        return "recovered";
       },
-      { env, nowFn: () => 10_000, cooldownMs: 60_000 },
+      {
+        maxRetries: 2,
+        baseDelayMs: 500,
+        sleepFn: async (ms) => {
+          delays.push(ms);
+        },
+      },
     );
 
-    assert.equal(first, "ok-from-fallback");
-    assert.deepEqual(tried, [keyA, keyB]);
-
-    // Next call within 60s cooldown should route directly to healthy keyB first
-    const secondTried: string[] = [];
-    const second = await withKeyFailover(
-      keyA,
-      async (activeKey) => {
-        secondTried.push(activeKey);
-        return "direct-healthy";
-      },
-      { env, nowFn: () => 25_000, cooldownMs: 60_000 },
-    );
-    assert.equal(second, "direct-healthy");
-    assert.deepEqual(secondTried, [keyB]);
+    assert.equal(value, "recovered");
+    assert.equal(attempts, 3);
+    assert.deepEqual(delays, [500, 1000]);
   });
 
-  it("does not fail over on non-retryable 400 validation errors or leak BYOK calls into server pool", async () => {
-    clearKeyCooldownsForTest();
-    const env = { GEMINI_API_KEY: keyA, GEMINI_API_KEY_FALLBACK: keyB };
+  it("fails immediately without retrying non-transient 400/401 errors", async () => {
+    assert.equal(isTransientGeminiError(new Error("400 Invalid argument")), false);
+    assert.equal(isTransientGeminiError(Object.assign(new Error("401 Unauthorized"), { status: 401 })), false);
+    assert.equal(isTransientGeminiError(new Error("429 RESOURCE_EXHAUSTED")), true);
 
-    assert.equal(isRetryableKeyError(new Error("400 Invalid argument")), false);
-    assert.equal(isRetryableKeyError(new Error("search-timeout")), false);
-    assert.equal(isRetryableKeyError(new Error("429 Too Many Requests")), true);
-
-    const tried400: string[] = [];
+    let attempts = 0;
     await assert.rejects(
       () =>
-        withKeyFailover(
-          keyA,
-          async (k) => {
-            tried400.push(k);
+        withTransientRetry(
+          async () => {
+            attempts += 1;
             throw Object.assign(new Error("400 Bad Request"), { status: 400 });
           },
-          { env },
+          { maxRetries: 2, baseDelayMs: 100, sleepFn: async () => {} },
         ),
       /400 Bad Request/,
     );
-    assert.deepEqual(tried400, [keyA]);
-
-    const triedByok: string[] = [];
-    await assert.rejects(
-      () =>
-        withKeyFailover(
-          byokKey,
-          async (k) => {
-            triedByok.push(k);
-            throw Object.assign(new Error("429 RESOURCE_EXHAUSTED"), { status: 429 });
-          },
-          { env },
-        ),
-      /RESOURCE_EXHAUSTED/,
-    );
-    assert.deepEqual(triedByok, [byokKey]);
+    assert.equal(attempts, 1);
   });
 
   it("redacts accidental AQ./AIza API keys and query params from client-facing error messages", () => {

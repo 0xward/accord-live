@@ -153,8 +153,7 @@ Open `http://localhost:8080`.
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `GEMINI_API_KEY` | Yes (server) | Primary Google AI Studio Gemini API key (`AQ.` Authorization Key or legacy `AIza`; visitors can also supply their own key via UI header if unset) |
-| `GEMINI_API_KEY_FALLBACK` | No | Optional backup Gemini API key for automatic zero-downtime failover with 60s cooldown on `429`/`503` (also supports `GEMINI_API_KEY_FALLBACK_2`) |
+| `GEMINI_API_KEY` | Yes (server) | Google AI Studio Gemini API key (`AQ.` Authorization Key or legacy `AIza`; visitors can also supply their own key via UI header if unset) |
 | `RATE_LIMIT_PER_MINUTE` | No | Per-IP minute limit protecting shared demo key (default `18`) |
 | `RATE_LIMIT_PER_DAY` | No | Per-IP daily limit protecting shared demo key (default `120`) |
 | `RATE_LIMIT_GLOBAL_PER_DAY` | No | Global daily cap protecting shared demo key (default `1000`) |

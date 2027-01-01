@@ -5,6 +5,7 @@ import {
   calculateFinancialExposure,
   resolveApiKey,
 } from "@/lib/gemini";
+import { enforcePublicRateLimit } from "@/lib/rate-limit";
 import type {
   BilingualTerm,
   ReferenceDocument,
@@ -13,6 +14,7 @@ import type {
 } from "@/lib/types";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const ResolveSchema = z.object({
   termId: z.string().min(1).max(120),
@@ -28,6 +30,9 @@ const ResolveSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const limited = enforcePublicRateLimit(request, 1);
+  if (limited) return limited;
+
   const apiKey = resolveApiKey(request.headers.get("x-gemini-api-key"));
   if (!apiKey) {
     return NextResponse.json(

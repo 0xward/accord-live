@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { generateDiplomaticCounterOffer, resolveApiKey } from "@/lib/gemini";
+import { enforcePublicRateLimit } from "@/lib/rate-limit";
 import type { BilingualTerm, FinancialExposure } from "@/lib/types";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const CounterOfferSchema = z.object({
   partyALang: z.string().min(2).max(16),
@@ -17,6 +19,9 @@ const CounterOfferSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const limited = enforcePublicRateLimit(request, 2);
+  if (limited) return limited;
+
   const apiKey = resolveApiKey(request.headers.get("x-gemini-api-key"));
   if (!apiKey) {
     return NextResponse.json(

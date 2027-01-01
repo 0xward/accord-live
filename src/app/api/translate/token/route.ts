@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { mintLiveTranslateToken, resolveApiKey } from "@/lib/gemini";
+import { enforcePublicRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const TokenRequestSchema = z.object({
   sourceLang: z.string().min(2).max(16),
@@ -11,6 +13,9 @@ const TokenRequestSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const limited = enforcePublicRateLimit(request, 1);
+  if (limited) return limited;
+
   const apiKey = resolveApiKey(request.headers.get("x-gemini-api-key"));
   if (!apiKey) {
     return NextResponse.json(

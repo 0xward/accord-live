@@ -300,7 +300,7 @@ export default function AccordStage() {
   );
 
   const ensureApiKeyAvailable = useCallback((): boolean => {
-    if (serverKeyConfigured || customApiKey.trim().length >= 16) return true;
+    if (serverKeyConfigured !== false || customApiKey.trim().length >= 16) return true;
     setKeyModalOpen(true);
     setErrorBanner("Connect a Gemini API key to activate live voice translation and Dispute Guard.");
     return false;
@@ -876,7 +876,6 @@ export default function AccordStage() {
   const nextRehearsalTurn = activeScenario?.turns[rehearsalStep] ?? null;
   const currentRiskPct = audit ? Math.round(audit.overallRisk * 100) : 0;
   const peakRiskPct = Math.round(Math.max(peakRisk, audit?.overallRisk ?? 0) * 100);
-  const hasKey = Boolean(serverKeyConfigured || customApiKey);
 
   return (
     <div className="paper-grain flex min-h-screen flex-col text-[var(--ink)]">
@@ -942,17 +941,19 @@ export default function AccordStage() {
             >
               Trace{telemetry.length > 0 ? ` [${telemetry.length}]` : ""}
             </button>
-            <button
-              type="button"
-              onClick={() => setKeyModalOpen(true)}
-              className={`underline underline-offset-4 transition ${
-                hasKey
-                  ? "text-[var(--forest)] decoration-[var(--forest)]/40 hover:decoration-[var(--forest)]"
-                  : "font-semibold text-[var(--vermilion)] decoration-[var(--vermilion)]"
-              }`}
-            >
-              {hasKey ? "API Key Ready" : "Connect API Key"}
-            </button>
+            {(serverKeyConfigured === false || Boolean(customApiKey)) && (
+              <button
+                type="button"
+                onClick={() => setKeyModalOpen(true)}
+                className={`underline underline-offset-4 transition ${
+                  customApiKey
+                    ? "text-[var(--forest)] decoration-[var(--forest)]/40 hover:decoration-[var(--forest)]"
+                    : "font-semibold text-[var(--vermilion)] decoration-[var(--vermilion)]"
+                }`}
+              >
+                {customApiKey ? "Custom Key" : "Connect API Key"}
+              </button>
+            )}
           </nav>
         </div>
       </header>
@@ -1730,6 +1731,32 @@ export default function AccordStage() {
                   </div>
                 ))
               )}
+            </div>
+
+            <div className="mt-4 flex items-center justify-between border-t border-[var(--rule)] pt-3.5 font-mono text-[10px] uppercase tracking-[0.12em]">
+              <span
+                className={
+                  serverKeyConfigured || customApiKey
+                    ? "text-[var(--forest)]"
+                    : "text-[var(--vermilion)]"
+                }
+              >
+                {customApiKey
+                  ? "Custom Session Key Active"
+                  : serverKeyConfigured
+                    ? "Server Runtime Active"
+                    : "No API Key Configured"}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setTraceOpen(false);
+                  setKeyModalOpen(true);
+                }}
+                className="text-[var(--ink)] underline decoration-[var(--rule-strong)] underline-offset-4 hover:decoration-[var(--ink)]"
+              >
+                {customApiKey ? "Manage Key" : "Use Own Key"}
+              </button>
             </div>
           </div>
         </div>

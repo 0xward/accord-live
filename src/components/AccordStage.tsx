@@ -129,6 +129,8 @@ export default function AccordStage() {
   const [draftA, setDraftA] = useState<string>("");
   const [draftB, setDraftB] = useState<string>("");
   const [processingSide, setProcessingSide] = useState<PartySide | null>(null);
+  const [processingElapsed, setProcessingElapsed] = useState<number>(0);
+  const [enrichingTurn, setEnrichingTurn] = useState<boolean>(false);
   const [resolvingKey, setResolvingKey] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
@@ -158,6 +160,7 @@ export default function AccordStage() {
 
   const liveSessionRef = useRef<LiveTranslateSession | null>(null);
   const suppressSyncRef = useRef<boolean>(false);
+  const sessionTokenRef = useRef<number>(0);
   const docInputRef = useRef<HTMLInputElement | null>(null);
   const productPhotoInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -194,6 +197,18 @@ export default function AccordStage() {
         setServerKeyConfigured(false);
       });
   }, []);
+
+  useEffect(() => {
+    if (!processingSide) {
+      setProcessingElapsed(0);
+      return;
+    }
+    const startedAt = Date.now();
+    const interval = setInterval(() => {
+      setProcessingElapsed((Date.now() - startedAt) / 1000);
+    }, 100);
+    return () => clearInterval(interval);
+  }, [processingSide]);
 
   useEffect(() => {
     let unsubArchive: (() => void) | null = null;
@@ -339,12 +354,13 @@ export default function AccordStage() {
       if (!params.text.trim()) return false;
       if (!ensureApiKeyAvailable()) return false;
 
+      const sessionToken = sessionTokenRef.current;
       setErrorBanner(null);
       setProcessingSide(params.side);
       setSavedAccordId(null);
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 35_000);
+      const timeoutId = setTimeout(() => controller.abort(), 25_000);
 
       try {
         const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -378,12 +394,17 @@ export default function AccordStage() {
           terms?: BilingualTerm[];
           audit?: CalibratedAudit;
           exposure?: FinancialExposure | null;
+          needsEnrichment?: { exposure?: boolean; audio?: boolean };
           telemetry?: TelemetryEntry[];
           error?: string;
         };
 
         if (!response.ok || !payload.utterance || !payload.terms || !payload.audit) {
           throw new Error(payload.error || "Gemini runtime request failed.");
+        }
+
+        if (sessionTokenRef.current !== sessionToken) {
+          return false;
         }
 
         const nextUtterances = [...utterances, payload.utterance];
@@ -393,7 +414,9 @@ export default function AccordStage() {
         setUtterances(nextUtterances);
         setTerms(payload.terms);
         setAudit(payload.audit);
-        setExposure(nextExposure);
+        if (payload.exposure !== undefined) {
+          setExposure(payload.exposure);
+        }
         setPeakRisk(nextPeak);
         if (payload.telemetry?.length) {
           setTelemetry((prev) => [...payload.telemetry!, ...prev].slice(0, 24));
@@ -415,6 +438,90 @@ export default function AccordStage() {
             targetSetter,
           );
         }
+
+        // Fire non-blocking background enrichment for USD Financial Exposure & Translated TTS Audio
+        const wantsExposure = Boolean(payload.needsEnrichment?.exposure);
+        const wantsAudio = Boolean(payload.needsEnrichment?.audio);
+        if (wantsExposure || wantsAudio) {
+          const compiledUtterance = payload.utterance;
+          const compiledTerms = payload.terms;
+          const compiledAudit = payload.audit;
+          setEnrichingTurn(true);
+          void (async () => {
+            try {
+              const enrichRes = await fetch("/api/accord/enrich", {
+                method: "POST",
+                headers,
+                body: JSON.stringify({
+                  utteranceId: compiledUtterance.id,
+                  side: params.side,
+                  targetLang: compiledUtterance.targetLang,
+                  translatedText: compiledUtterance.translatedText,
+                  dealTitle: title,
+                  terms: compiledTerms,
+                  referenceDocument,
+                  computeExposure: wantsExposure,
+                  synthesizeAudio: wantsAudio,
+                }),
+              });
+              if (!enrichRes.ok || sessionTokenRef.current !== sessionToken) return;
+
+              const enriched = (await enrichRes.json()) as {
+                utteranceId?: string;
+                exposure?: FinancialExposure | null;
+                audioBase64?: string | null;
+                audioMimeType?: string | null;
+                telemetry?: TelemetryEntry[];
+              };
+
+              if (sessionTokenRef.current !== sessionToken) return;
+
+              if (enriched.exposure) {
+                setExposure(enriched.exposure);
+                void broadcastRoomState({
+                  utterances: nextUtterances,
+                  terms: compiledTerms,
+                  audit: compiledAudit,
+                  exposure: enriched.exposure,
+                  peakRisk: nextPeak,
+                });
+              }
+
+              if (enriched.audioBase64 && enriched.utteranceId) {
+                setUtterances((prev) =>
+                  prev.map((u) =>
+                    u.id === enriched.utteranceId
+                      ? {
+                          ...u,
+                          audioBase64: enriched.audioBase64 || undefined,
+                          audioMimeType: enriched.audioMimeType || "audio/wav",
+                        }
+                      : u,
+                  ),
+                );
+                if (voiceOutputEnabled) {
+                  const targetSetter = params.side === "A" ? setLevelB : setLevelA;
+                  void playBase64Audio(
+                    enriched.audioBase64,
+                    enriched.audioMimeType || "audio/wav",
+                    targetSetter,
+                  );
+                }
+              }
+
+              if (enriched.telemetry?.length) {
+                setTelemetry((prev) => [...enriched.telemetry!, ...prev].slice(0, 24));
+              }
+            } catch {
+              // Background enrichment is best-effort and never breaks the turn.
+            } finally {
+              if (sessionTokenRef.current === sessionToken) {
+                setEnrichingTurn(false);
+              }
+            }
+          })();
+        }
+
         return true;
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") {
@@ -800,6 +907,8 @@ export default function AccordStage() {
   };
 
   const selectScenario = (nextId: string) => {
+    sessionTokenRef.current += 1;
+    setEnrichingTurn(false);
     liveSessionRef.current?.cancel();
     liveSessionRef.current = null;
     setLiveSide(null);
@@ -1647,7 +1756,9 @@ export default function AccordStage() {
               >
                 <Play className="h-3.5 w-3.5 fill-current" />
                 <span>
-                  {processingSide ? "Interpreting…" : `Play Sample Turn ${rehearsalStep + 1}`}
+                  {processingSide
+                    ? `Interpreting… ${processingElapsed.toFixed(1)}s`
+                    : `Play Sample Turn ${rehearsalStep + 1}`}
                 </span>
               </button>
             </div>
@@ -1656,7 +1767,13 @@ export default function AccordStage() {
           {/* Live Processing Line */}
           {processingSide && (
             <div className="mt-4 border-b border-[var(--rule)] py-3 font-mono text-xs text-[var(--ink-muted)]">
-              ● Interpreting Side {processingSide}, cross-checking attached contract, grounding financial exposure, and calibrating drift probabilities…
+              ● Interpreting Side {processingSide}, cross-checking attached contract, and calibrating drift probabilities… ({processingElapsed.toFixed(1)}s)
+            </div>
+          )}
+          {!processingSide && enrichingTurn && (
+            <div className="mt-3 flex items-center gap-2 font-mono text-[11px] text-[var(--ink-faint)]">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--vermilion)]" />
+              <span>Grounding landed-cost exposure &amp; voicing translation in background…</span>
             </div>
           )}
 

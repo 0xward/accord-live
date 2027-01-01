@@ -114,7 +114,7 @@ export async function POST(request: Request) {
           terms: updatedTerms,
           referenceDocument,
         }).catch(() => null),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 10_000)),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 7_500)),
       ]),
     ]);
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   COMPILER_MODEL,
   DECISION_MODEL,
+  FAST_COMPILER_MODEL,
   TRANSLATE_MODEL,
   TTS_MODEL,
 } from "@/lib/gemini";
@@ -17,7 +18,8 @@ export async function GET() {
     serverKeyConfigured,
     models: {
       liveTranslate: TRANSLATE_MODEL,
-      accordCompiler: COMPILER_MODEL,
+      accordCompiler: FAST_COMPILER_MODEL,
+      multimodalGrounding: COMPILER_MODEL,
       decisionGuard: DECISION_MODEL,
       voiceSynthesis: TTS_MODEL,
     },

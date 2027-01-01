@@ -13,6 +13,8 @@ import type {
 } from "./types";
 import { SUPPORTED_LANGUAGES } from "./types";
 
+export const FAST_COMPILER_MODEL =
+  process.env.GEMINI_FAST_COMPILER_MODEL || "gemini-3.5-flash-lite";
 export const COMPILER_MODEL = process.env.GEMINI_COMPILER_MODEL || "gemini-helium";
 export const DECISION_MODEL = process.env.GEMINI_DECISION_MODEL || "gemini-decision-2";
 export const TRANSLATE_MODEL =
@@ -382,11 +384,11 @@ export async function extractAndTranslateTurn(params: {
   ].join("\n");
 
   const interaction = await ai.interactions.create({
-    model: COMPILER_MODEL,
+    model: FAST_COMPILER_MODEL,
     input: prompt,
     store: false,
     generation_config: {
-      thinking_level: "low",
+      thinking_level: "minimal",
     },
     response_format: {
       type: "text",
@@ -466,7 +468,7 @@ export async function extractAndTranslateTurn(params: {
     translatedText: parsed.translatedText || params.existingTranslatedText || params.utteranceText,
     terms: compiledTerms,
     latencyMs: Date.now() - started,
-    model: COMPILER_MODEL,
+    model: FAST_COMPILER_MODEL,
   };
 }
 
@@ -754,23 +756,29 @@ export async function calculateFinancialExposure(params: {
   let groundedWithSearch = true;
   let sources: Array<{ title: string; url: string }> = [];
   let rawText: string | null = null;
+  let usedModel = COMPILER_MODEL;
 
   try {
-    // Attempt with live Google Search grounding first
-    const interaction = await ai.interactions.create({
-      model: COMPILER_MODEL,
-      input: prompt,
-      store: false,
-      generation_config: {
-        thinking_level: "low",
-      },
-      tools: [{ type: "google_search" }],
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema: EXPOSURE_SCHEMA,
-      },
-    });
+    // Attempt live Google Search grounding on gemini-helium with a 5.5s budget
+    const interaction = await Promise.race([
+      ai.interactions.create({
+        model: COMPILER_MODEL,
+        input: prompt,
+        store: false,
+        generation_config: {
+          thinking_level: "low",
+        },
+        tools: [{ type: "google_search" }],
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: EXPOSURE_SCHEMA,
+        },
+      }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("search-timeout")), 5_500),
+      ),
+    ]);
     rawText = interaction.output_text ?? null;
 
     const steps = (interaction as { steps?: Array<{ type?: string; result?: unknown }> }).steps ?? [];
@@ -785,14 +793,15 @@ export async function calculateFinancialExposure(params: {
     }
     sources = sources.slice(0, 3);
   } catch {
-    // Fallback to pure structured calculation if search grounding + JSON schema cannot combine on account tier
+    // Fast structured fallback on gemini-3.5-flash-lite (~1s) so $ AT RISK always populates reliably
     groundedWithSearch = false;
+    usedModel = FAST_COMPILER_MODEL;
     const interaction = await ai.interactions.create({
-      model: COMPILER_MODEL,
+      model: FAST_COMPILER_MODEL,
       input: prompt,
       store: false,
       generation_config: {
-        thinking_level: "low",
+        thinking_level: "minimal",
       },
       response_format: {
         type: "text",
@@ -832,13 +841,13 @@ export async function calculateFinancialExposure(params: {
     breakdown: (parsed.breakdown ?? []).slice(0, 4),
     sources,
     groundedWithSearch,
-    model: COMPILER_MODEL,
+    model: usedModel,
     latencyMs: Date.now() - started,
   };
 }
 
 /**
- * Diplomatic Counter-Offer Voice Co-Pilot (gemini-helium + gemini-3.8-flash-lite-tts).
+ * Diplomatic Counter-Offer Voice Co-Pilot (gemini-3.5-flash-lite + gemini-3.8-flash-lite-tts).
  */
 const COUNTER_OFFER_SCHEMA = {
   type: "object",
@@ -911,11 +920,11 @@ export async function generateDiplomaticCounterOffer(params: {
     .join("\n");
 
   const interaction = await ai.interactions.create({
-    model: COMPILER_MODEL,
+    model: FAST_COMPILER_MODEL,
     input: prompt,
     store: false,
     generation_config: {
-      thinking_level: "low",
+      thinking_level: "minimal",
     },
     response_format: {
       type: "text",
@@ -947,7 +956,7 @@ export async function generateDiplomaticCounterOffer(params: {
             languageCode: params.partyBLang,
             side: "A",
           }),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 8_000)),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 6_500)),
         ])
       : null;
 
@@ -961,7 +970,7 @@ export async function generateDiplomaticCounterOffer(params: {
     projectedSavingsNote: parsed.projectedSavingsNote,
     audioBase64: tts?.audioBase64,
     audioMimeType: tts?.mimeType,
-    model: COMPILER_MODEL,
+    model: FAST_COMPILER_MODEL,
     latencyMs: Date.now() - started,
   };
 }

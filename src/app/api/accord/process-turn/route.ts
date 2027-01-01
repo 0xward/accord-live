@@ -2,10 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   auditNegotiationDecisions,
-  calculateFinancialExposure,
   extractAndTranslateTurn,
   resolveApiKey,
-  synthesizeSpeechTurn,
 } from "@/lib/gemini";
 import { enforcePublicRateLimit } from "@/lib/rate-limit";
 import type {
@@ -35,7 +33,7 @@ const ProcessTurnSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const limited = enforcePublicRateLimit(request, 2);
+  const limited = enforcePublicRateLimit(request, 1);
   if (limited) return limited;
 
   const apiKey = resolveApiKey(request.headers.get("x-gemini-api-key"));
@@ -76,7 +74,7 @@ export async function POST(request: Request) {
   const telemetry: TelemetryEntry[] = [];
 
   try {
-    // Stage 1: Bilingual Accord Compiler + Spoken-vs-Document Contradiction Check (gemini-helium)
+    // Stage 1: Fast Bilingual Accord Compiler + Spoken-vs-Document Contradiction Check (gemini-3.5-flash-lite)
     const compiled = await extractAndTranslateTurn({
       apiKey,
       partyALang: data.partyALang,
@@ -120,46 +118,15 @@ export async function POST(request: Request) {
 
     const allUtterances = [...priorUtterances, newUtterance];
 
-    // Stage 2 (parallel): Calibrated Decision API (gemini-decision-2) + Live Financial Exposure (Google Search) + TTS
-    // Guard optional secondary enrichments with strict timeouts so a slow search/TTS call never blocks the turn.
-    const withTimeout = <T,>(promise: Promise<T>, ms: number, fallback: T): Promise<T> =>
-      Promise.race([
-        promise.catch(() => fallback),
-        new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
-      ]);
-
-    const [audit, exposure, tts] = await Promise.all([
-      auditNegotiationDecisions({
-        apiKey,
-        partyALang: data.partyALang,
-        partyBLang: data.partyBLang,
-        utterances: allUtterances,
-        terms: compiled.terms,
-        referenceDocument,
-      }),
-      withTimeout(
-        calculateFinancialExposure({
-          apiKey,
-          dealTitle: data.dealTitle,
-          terms: compiled.terms,
-          referenceDocument,
-        }),
-        12_000,
-        null,
-      ),
-      data.synthesizeAudio && data.mode !== "live-voice"
-        ? withTimeout(
-            synthesizeSpeechTurn({
-              apiKey,
-              text: compiled.translatedText,
-              languageCode: targetLang,
-              side: data.side,
-            }),
-            8_000,
-            null,
-          )
-        : Promise.resolve(null),
-    ]);
+    // Stage 2: Calibrated Decision API (gemini-decision-2, ~0.4s, 0 output tokens)
+    const audit = await auditNegotiationDecisions({
+      apiKey,
+      partyALang: data.partyALang,
+      partyBLang: data.partyBLang,
+      utterances: allUtterances,
+      terms: compiled.terms,
+      referenceDocument,
+    });
 
     telemetry.push({
       id: `tel-audit-${Date.now()}`,
@@ -169,32 +136,6 @@ export async function POST(request: Request) {
       latencyMs: audit.latencyMs,
       detail: `Evaluated 7 calibrated criteria · Risk ${Math.round(audit.overallRisk * 100)}% (${audit.outputTokens} out tok)`,
     });
-
-    if (exposure) {
-      telemetry.push({
-        id: `tel-exp-${Date.now()}`,
-        timestamp: new Date().toISOString(),
-        stage: "financial-exposure",
-        model: exposure.model,
-        latencyMs: exposure.latencyMs,
-        detail: `${exposure.currency} ${exposure.atRiskAmount.toLocaleString()} at risk (${exposure.percentOfDeal}% of deal)${
-          exposure.groundedWithSearch ? " · Google Search grounded" : ""
-        }`,
-      });
-    }
-
-    if (tts) {
-      newUtterance.audioBase64 = tts.audioBase64;
-      newUtterance.audioMimeType = tts.mimeType;
-      telemetry.push({
-        id: `tel-tts-${Date.now()}`,
-        timestamp: new Date().toISOString(),
-        stage: "voice-synthesis",
-        model: tts.model,
-        latencyMs: tts.latencyMs,
-        detail: `Synthesized ${targetLang.toUpperCase()} translated turn audio`,
-      });
-    }
 
     // Calibrate each Dispute Guard alert with Decision API probabilities
     const docConflictSignal = audit.signals.find((s) => s.key === "document_contradiction");
@@ -222,11 +163,19 @@ export async function POST(request: Request) {
       };
     });
 
+    const hasActiveDisputes = calibratedTerms.some(
+      (t) => t.status === "disputed" && t.guard && !t.guard.resolvedOptionId,
+    );
+
     return NextResponse.json({
       utterance: newUtterance,
       terms: calibratedTerms,
       audit,
-      exposure,
+      exposure: hasActiveDisputes ? undefined : null,
+      needsEnrichment: {
+        exposure: hasActiveDisputes,
+        audio: data.synthesizeAudio && data.mode !== "live-voice",
+      },
       telemetry,
     });
   } catch (err) {

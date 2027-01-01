@@ -991,7 +991,10 @@ export async function synthesizeSpeechTurn(params: {
   side: PartySide;
 }): Promise<{ audioBase64: string; mimeType: string; latencyMs: number; model: string } | null> {
   const started = Date.now();
-  const ai = new GoogleGenAI({ apiKey: params.apiKey });
+  const ai = new GoogleGenAI({
+    apiKey: params.apiKey,
+    httpOptions: { apiVersion: "v1beta" },
+  });
 
   const voice = params.side === "A" ? "Charon" : "Aoede";
 
@@ -1000,9 +1003,9 @@ export async function synthesizeSpeechTurn(params: {
       model: TTS_MODEL,
       input: params.text,
       store: false,
-      response_modalities: ["audio"],
+      response_format: { type: "audio" },
       generation_config: {
-        speech_config: [{ voice, language: params.languageCode }],
+        speech_config: [{ voice }],
       } as Record<string, unknown>,
     });
 

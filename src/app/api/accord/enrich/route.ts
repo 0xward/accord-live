@@ -70,7 +70,7 @@ export async function POST(request: Request) {
             terms,
             referenceDocument,
           }),
-          9_000,
+          14_000,
           null,
         )
       : Promise.resolve(null),
@@ -82,7 +82,7 @@ export async function POST(request: Request) {
             languageCode: data.targetLang,
             side: data.side,
           }),
-          8_000,
+          12_000,
           null,
         )
       : Promise.resolve(null),

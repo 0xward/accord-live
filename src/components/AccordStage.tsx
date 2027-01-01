@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   FileText,
+  ImagePlus,
   Mic,
   Pencil,
   Play,
@@ -153,9 +154,12 @@ export default function AccordStage() {
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [authFallbackUrl, setAuthFallbackUrl] = useState<string | null>(null);
 
+  const [customProductImage, setCustomProductImage] = useState<string | null>(null);
+
   const liveSessionRef = useRef<LiveTranslateSession | null>(null);
   const suppressSyncRef = useRef<boolean>(false);
   const docInputRef = useRef<HTMLInputElement | null>(null);
+  const productPhotoInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeScenario = useMemo(
     () => (scenarioId === "custom" ? null : getScenarioById(scenarioId)),
@@ -909,475 +913,591 @@ export default function AccordStage() {
   const currentRiskPct = audit ? Math.round(audit.overallRisk * 100) : 0;
   const peakRiskPct = Math.round(Math.max(peakRisk, audit?.overallRisk ?? 0) * 100);
 
+  const activeLotImage = activeScenario ? activeScenario.imageUrl : customProductImage;
+
   return (
     <div className="paper-grain flex min-h-screen flex-col text-[var(--ink)]">
-      {/* 1. Tactile Editorial Masthead */}
-      <header className="border-b border-[var(--rule-strong)] bg-[var(--paper)]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-3.5 sm:px-8">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-serif text-[25px] font-medium tracking-[-0.025em] text-[var(--ink)]">
-              AccordLive
-            </h1>
-            <span className="hidden h-4 w-px bg-[var(--rule-strong)] sm:inline-block" />
+      {/* =====================================================================
+          ZONE 1: DARK CHARCOAL TEAK GALLERY & BRAUN ACOUSTIC STAGE
+          High-contrast dark stage inspired by craft audio/gallery studios
+         ===================================================================== */}
+      <div className="stage-grille border-b-[3px] border-[#11100e] text-[var(--stage-ink)]">
+        {/* 1A. Quiet Masthead */}
+        <header className="border-b border-[var(--stage-rule)] bg-[#141210]/85 backdrop-blur-sm">
+          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-3.5 sm:px-8">
+            <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
+              <h1 className="font-serif text-[25px] font-medium tracking-[-0.02em] text-[var(--gold)]">
+                AccordLive
+              </h1>
+              <span className="hidden h-3.5 w-px bg-[var(--stage-rule)] sm:inline-block" />
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--stage-muted)]">
+                Craft Export &amp; Cross-Border Negotiation Desk
+              </p>
+            </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="Choose negotiation workspace or sample scenario"
-                value={scenarioId}
-                onChange={(e) => selectScenario(e.target.value)}
-                className="btn-tactile px-2.5 py-1.5 font-serif text-[14px] text-[var(--ink)] outline-none"
+            <nav
+              aria-label="Table controls"
+              className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.08em]"
+            >
+              <button
+                type="button"
+                onClick={() => setVoiceOutputEnabled((v) => !v)}
+                className="btn-dark-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5"
               >
-                <optgroup label="1-Click Sample Scenarios">
-                  {NEGOTIATION_SCENARIOS.map((sc) => (
-                    <option key={sc.id} value={sc.id} className="bg-[var(--paper-sheet)]">
-                      Sample: {sc.title} ({sc.partyALang.toUpperCase()} ⇄ {sc.partyBLang.toUpperCase()})
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Start Your Own Negotiation">
-                  <option value="custom" className="bg-[var(--paper-sheet)]">
-                    Blank Bilateral Table (Your Real Deal)
-                  </option>
-                </optgroup>
-              </select>
+                {voiceOutputEnabled ? (
+                  <Volume2 className="h-3.5 w-3.5 text-[#66cf9b]" strokeWidth={1.75} />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5 text-[var(--stage-muted)]" strokeWidth={1.75} />
+                )}
+                <span>Audio: {voiceOutputEnabled ? "On" : "Muted"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setInviteOpen(true)}
+                className="btn-dark-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5"
+              >
+                <Users className="h-3.5 w-3.5 text-[var(--gold)]" strokeWidth={1.75} />
+                <span>Room {roomId || "······"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setArchiveOpen(true)}
+                className="btn-dark-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5"
+              >
+                <Archive className="h-3.5 w-3.5 text-[var(--gold)]" strokeWidth={1.75} />
+                <span>Archive{archivedAccords.length > 0 ? ` (${archivedAccords.length})` : ""}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTraceOpen(true)}
+                className="btn-dark-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5"
+              >
+                <Activity className="h-3.5 w-3.5 text-[var(--gold)]" strokeWidth={1.75} />
+                <span>Trace{telemetry.length > 0 ? ` [${telemetry.length}]` : ""}</span>
+              </button>
+              {(serverKeyConfigured === false || Boolean(customApiKey)) && (
+                <button
+                  type="button"
+                  onClick={() => setKeyModalOpen(true)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 font-semibold ${
+                    customApiKey ? "btn-dark-tactile text-[#66cf9b]" : "btn-accent-tactile"
+                  }`}
+                >
+                  {customApiKey ? "Custom Key" : "Connect API Key"}
+                </button>
+              )}
+            </nav>
+          </div>
+        </header>
 
+        {/* 1B. Clickable Export Lot Gallery Selector (3 Indonesian Craft Showcase Lots + Custom Deal) */}
+        <section
+          aria-label="Select Export Lot or Start Custom Deal"
+          className="border-b border-[var(--stage-rule)]"
+        >
+          <div className="mx-auto max-w-[1440px] px-5 py-4 sm:px-8">
+            <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--gold)]">
+                01 / Select Craft Export Lot to Negotiate — or Start Your Own Deal
+              </p>
+              <p className="font-mono text-[10px] text-[var(--stage-muted)]">
+                Click any lot to load its Pro-Forma Quote &amp; voice table
+              </p>
+            </div>
+
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {NEGOTIATION_SCENARIOS.map((sc) => {
+                const isSelected = scenarioId === sc.id;
+                return (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    onClick={() => selectScenario(sc.id)}
+                    className={`group flex cursor-pointer items-center gap-3 rounded-[4px] border p-2 text-left transition ${
+                      isSelected
+                        ? "border-[var(--gold)] bg-[#2a251f] shadow-[0_2px_0_rgba(234,210,154,0.35),0_6px_18px_rgba(0,0,0,0.35)]"
+                        : "border-[var(--stage-rule)] bg-[#1f1c19]/90 hover:border-[var(--gold)]/60 hover:bg-[#27231e]"
+                    }`}
+                  >
+                    <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded-[3px] border border-white/10 bg-[#12110f]">
+                      <img
+                        src={sc.imageUrl}
+                        alt={sc.title}
+                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.12em]">
+                        <span className={isSelected ? "font-semibold text-[var(--gold)]" : "text-[var(--stage-muted)]"}>
+                          {sc.lotCode}
+                        </span>
+                        <span className="rounded-[2px] border border-[var(--stage-rule)] px-1 py-0.5 text-[9px] text-[var(--stage-ink)]">
+                          {sc.partyALang.toUpperCase()} ⇄ {sc.partyBLang.toUpperCase()}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate font-serif text-[14px] font-medium text-[var(--stage-ink)]">
+                        {sc.title}
+                      </p>
+                      <p className="mt-0.5 truncate font-mono text-[10px] text-[var(--stage-muted)]">
+                        {formatMoney(sc.referenceDocument.declaredDealValue, sc.referenceDocument.currency)} · {sc.origin.split("→")[1]?.trim() || sc.origin}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+
+              {/* 4th Card: Blank Custom Deal for Real Users */}
               <button
                 type="button"
                 onClick={() => selectScenario("custom")}
-                title="Start a blank live negotiation with your own names, languages, and contract PDF"
-                className="btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.08em]"
+                className={`group flex cursor-pointer items-center gap-3 rounded-[4px] border border-dashed p-2 text-left transition ${
+                  scenarioId === "custom"
+                    ? "border-[var(--gold)] bg-[#2a251f] shadow-[0_2px_0_rgba(234,210,154,0.35)]"
+                    : "border-[var(--stage-rule)] bg-[#1d1a17]/80 hover:border-[var(--gold)]/70 hover:bg-[#26221d]"
+                }`}
               >
-                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-                New Deal
+                <div className="flex h-16 w-20 shrink-0 flex-col items-center justify-center rounded-[3px] border border-[var(--stage-rule)] bg-[#161412] text-[var(--gold)]">
+                  <Plus className="h-5 w-5" strokeWidth={1.75} />
+                  <span className="mt-0.5 font-mono text-[8.5px] uppercase tracking-wider">New</span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[var(--gold)]">
+                    Your Real Deal
+                  </p>
+                  <p className="mt-0.5 truncate font-serif text-[14px] font-medium text-[var(--stage-ink)]">
+                    Blank Bilateral Table
+                  </p>
+                  <p className="mt-0.5 truncate font-mono text-[10px] text-[var(--stage-muted)]">
+                    10 languages · Upload PDF &amp; Photo
+                  </p>
+                </div>
               </button>
             </div>
           </div>
+        </section>
 
-          <nav
-            aria-label="Table controls"
-            className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.08em]"
+        {/* Inline Alert Rule */}
+        {errorBanner && (
+          <div
+            role="alert"
+            className="border-b border-[#e85d44]/40 bg-[#3a1914]"
           >
-            <button
-              type="button"
-              onClick={() => setVoiceOutputEnabled((v) => !v)}
-              className="btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5"
-            >
-              {voiceOutputEnabled ? (
-                <Volume2 className="h-3.5 w-3.5 text-[var(--forest)]" strokeWidth={1.75} />
-              ) : (
-                <VolumeX className="h-3.5 w-3.5 text-[var(--ink-faint)]" strokeWidth={1.75} />
-              )}
-              <span>Audio: {voiceOutputEnabled ? "On" : "Muted"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setInviteOpen(true)}
-              className="btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5"
-            >
-              <Users className="h-3.5 w-3.5 text-[var(--ink-muted)]" strokeWidth={1.75} />
-              <span>Room {roomId || "······"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setArchiveOpen(true)}
-              className="btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5"
-            >
-              <Archive className="h-3.5 w-3.5 text-[var(--ink-muted)]" strokeWidth={1.75} />
-              <span>Archive{archivedAccords.length > 0 ? ` (${archivedAccords.length})` : ""}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTraceOpen(true)}
-              className="btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5"
-            >
-              <Activity className="h-3.5 w-3.5 text-[var(--ink-muted)]" strokeWidth={1.75} />
-              <span>Trace{telemetry.length > 0 ? ` [${telemetry.length}]` : ""}</span>
-            </button>
-            {(serverKeyConfigured === false || Boolean(customApiKey)) && (
+            <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-5 py-2.5 text-xs text-[#ffd7cf] sm:px-8">
+              <span>{errorBanner}</span>
               <button
                 type="button"
-                onClick={() => setKeyModalOpen(true)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 font-semibold ${
-                  customApiKey ? "btn-tactile text-[var(--forest)]" : "btn-accent-tactile"
-                }`}
+                onClick={() => setErrorBanner(null)}
+                className="btn-dark-tactile px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#ffd7cf]"
               >
-                {customApiKey ? "Custom Key" : "Connect API Key"}
+                Dismiss
               </button>
-            )}
-          </nav>
-        </div>
-      </header>
-
-      {/* Inline Alert Rule */}
-      {errorBanner && (
-        <div
-          role="alert"
-          className="border-b border-[var(--vermilion)]/30 bg-[var(--paper-redline)]"
-        >
-          <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-5 py-2.5 text-xs text-[var(--vermilion)] sm:px-8">
-            <span>{errorBanner}</span>
-            <button
-              type="button"
-              onClick={() => setErrorBanner(null)}
-              className="btn-tactile px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--vermilion)]"
-            >
-              Dismiss
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 2. Full-Width Braun-Inspired Acoustic Interpreter Console */}
-      <section
-        aria-label="Live Voice Interpreter Console"
-        className="border-b border-[var(--rule-strong)] bg-[var(--paper-sheet)]"
-      >
-        <div className="mx-auto grid max-w-[1440px] divide-y divide-[var(--rule)] lg:grid-cols-[1fr_204px_1fr] lg:divide-x lg:divide-y-0">
-          {/* PARTY A ACOUSTIC DECK */}
-          <div className="px-5 py-4 sm:px-7">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
-                  Side A · Click name to edit
-                </p>
-                <div className="mt-0.5 flex items-center gap-1.5">
-                  <input
-                    aria-label="Party A name"
-                    value={partyAName}
-                    onChange={(e) => setPartyAName(e.target.value)}
-                    onBlur={() => void broadcastRoomState({ partyAName })}
-                    placeholder="Party A Name"
-                    className="editable-field w-full max-w-[230px] px-1 py-0.5 font-serif text-[18px] font-medium text-[var(--ink)]"
-                  />
-                  <Pencil className="h-3 w-3 shrink-0 text-[var(--ink-faint)]" strokeWidth={1.75} />
-                </div>
-              </div>
-              <select
-                aria-label="Party A language"
-                value={partyALang}
-                onChange={(e) => setPartyALang(e.target.value)}
-                className="btn-tactile shrink-0 px-2.5 py-1.5 font-mono text-xs text-[var(--ink)] outline-none"
-              >
-                {SUPPORTED_LANGUAGES.map((l) => (
-                  <option key={l.code} value={l.code} className="bg-[var(--paper-sheet)]">
-                    {l.nativeLabel}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="mt-3.5 flex items-center gap-3">
-              {/* Unmistakable Tactile Voice Push-Button */}
-              <button
-                type="button"
-                disabled={processingSide !== null || liveSide === "B"}
-                onClick={() => void toggleLiveMic("A")}
-                aria-label={
-                  liveSide === "A"
-                    ? `Stop speaking and translate to ${langLabel(partyBLang)}`
-                    : `Click to speak in ${langLabel(partyALang)}`
-                }
-                className={`inline-flex shrink-0 items-center gap-2 px-3.5 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] ${
-                  liveSide === "A"
-                    ? "btn-accent-tactile recording-pulse"
-                    : "btn-primary-tactile"
-                }`}
-              >
-                {liveSide === "A" ? (
-                  <>
-                    <Square className="h-3.5 w-3.5 fill-current" />
-                    <span>Stop</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="h-2 w-2 rounded-full bg-[var(--vermilion)]" />
-                    <Mic className="h-3.5 w-3.5" strokeWidth={2} />
-                    <span>Speak {partyALang.toUpperCase()}</span>
-                  </>
-                )}
-              </button>
-
-              <div className="min-w-0 flex-1">
-                <AcousticRibbon
-                  level={levelA}
-                  active={liveSide === "A" || levelA > 0.05}
-                  accent={liveSide === "A" ? "vermilion" : "ink"}
-                  statusLabel={
-                    liveSide === "A"
-                      ? liveStatus === "connecting"
-                        ? "Connecting Mic…"
-                        : "Recording Live"
-                      : levelA > 0.05
-                        ? "Voice Incoming"
-                        : "Ready for Voice"
-                  }
-                />
-              </div>
-            </div>
-
-            {liveSide === "A" && (liveInputTranscript || liveOutputTranscript) && (
-              <div className="mt-3 border-l-2 border-[var(--vermilion)] pl-3 text-xs">
-                <p className="text-[var(--ink)]">{liveInputTranscript || "Listening…"}</p>
-                {liveOutputTranscript && (
-                  <p className="mt-0.5 font-serif italic text-[var(--ink-muted)]">
-                    → {liveOutputTranscript}
-                  </p>
-                )}
-              </div>
-            )}
-
-            <form
-              className="mt-3 flex items-center gap-2 rounded-[4px] border border-[var(--rule-strong)] bg-[var(--paper)] p-1.5 pl-3 focus-within:border-[var(--ink)] focus-within:bg-[#fcfbf8]"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!draftA.trim()) return;
-                const text = draftA;
-                setDraftA("");
-                void submitTurn({ side: "A", text, mode: "typed" });
-              }}
-            >
-              <input
-                value={draftA}
-                onChange={(e) => setDraftA(e.target.value)}
-                disabled={processingSide !== null}
-                placeholder={`Or type a message in ${langLabel(partyALang)}…`}
-                className="w-full bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-faint)] outline-none"
-              />
-              <button
-                type="submit"
-                disabled={processingSide !== null || !draftA.trim()}
-                className="btn-primary-tactile inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em]"
-              >
-                <Send className="h-3 w-3" strokeWidth={2} />
-                <span>Send</span>
-              </button>
-            </form>
-          </div>
-
-          {/* CENTER CALIBRATED RISK DIAL */}
-          <div className="flex flex-col items-center justify-center bg-[var(--paper-tint)]/65 px-4 py-4 text-center">
-            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
-              Drift Risk
-            </p>
-            <p
-              className={`mt-1 font-mono text-3xl font-medium tracking-tight tabular ${
-                !audit
-                  ? "text-[var(--ink-faint)]"
-                  : currentRiskPct >= 58
-                    ? "text-[var(--vermilion)]"
-                    : "text-[var(--forest)]"
-              }`}
-            >
-              {audit ? `${currentRiskPct}%` : "——"}
-            </p>
-            {exposure && exposure.atRiskAmount > 0 ? (
-              <p className="mt-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--vermilion)] tabular">
-                {formatMoney(exposure.atRiskAmount, exposure.currency)} at risk
-              </p>
-            ) : protectedAmount > 0 ? (
-              <p className="mt-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--forest)] tabular">
-                {formatMoney(
-                  protectedAmount,
-                  exposure?.currency ?? referenceDocument?.currency ?? "USD",
-                )}{" "}
-                protected ✓
-              </p>
-            ) : (
-              <p className="mt-1 font-serif text-xs italic text-[var(--ink-muted)]">
-                {audit
-                  ? peakRiskPct > currentRiskPct + 8
-                    ? `down from ${peakRiskPct}% peak`
-                    : audit.readinessLabel
-                  : `${partyALang.toUpperCase()} ⇄ ${partyBLang.toUpperCase()}`}
-              </p>
-            )}
-            {audit && (
-              <button
-                type="button"
-                onClick={() => setSignalsExpanded((v) => !v)}
-                className="btn-tactile mt-2 inline-flex items-center gap-1 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em]"
-              >
-                <span>
-                  {signalsExpanded ? "Hide Matrix" : `${audit.signals.length} Signals`}
-                </span>
-                {signalsExpanded ? (
-                  <ChevronUp className="h-3 w-3" />
-                ) : (
-                  <ChevronDown className="h-3 w-3" />
-                )}
-              </button>
-            )}
-          </div>
-
-          {/* PARTY B ACOUSTIC DECK */}
-          <div className="px-5 py-4 sm:px-7">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
-                  Side B · Click name to edit
-                </p>
-                <div className="mt-0.5 flex items-center gap-1.5">
-                  <input
-                    aria-label="Party B name"
-                    value={partyBName}
-                    onChange={(e) => setPartyBName(e.target.value)}
-                    onBlur={() => void broadcastRoomState({ partyBName })}
-                    placeholder="Party B Name"
-                    className="editable-field w-full max-w-[230px] px-1 py-0.5 font-serif text-[18px] font-medium text-[var(--ink)]"
-                  />
-                  <Pencil className="h-3 w-3 shrink-0 text-[var(--ink-faint)]" strokeWidth={1.75} />
-                </div>
-              </div>
-              <select
-                aria-label="Party B language"
-                value={partyBLang}
-                onChange={(e) => setPartyBLang(e.target.value)}
-                className="btn-tactile shrink-0 px-2.5 py-1.5 font-mono text-xs text-[var(--ink)] outline-none"
-              >
-                {SUPPORTED_LANGUAGES.map((l) => (
-                  <option key={l.code} value={l.code} className="bg-[var(--paper-sheet)]">
-                    {l.nativeLabel}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="mt-3.5 flex items-center gap-3">
-              <button
-                type="button"
-                disabled={processingSide !== null || liveSide === "A"}
-                onClick={() => void toggleLiveMic("B")}
-                aria-label={
-                  liveSide === "B"
-                    ? `Stop speaking and translate to ${langLabel(partyALang)}`
-                    : `Click to speak in ${langLabel(partyBLang)}`
-                }
-                className={`inline-flex shrink-0 items-center gap-2 px-3.5 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] ${
-                  liveSide === "B"
-                    ? "btn-accent-tactile recording-pulse"
-                    : "btn-primary-tactile"
-                }`}
-              >
-                {liveSide === "B" ? (
-                  <>
-                    <Square className="h-3.5 w-3.5 fill-current" />
-                    <span>Stop</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="h-2 w-2 rounded-full bg-[var(--vermilion)]" />
-                    <Mic className="h-3.5 w-3.5" strokeWidth={2} />
-                    <span>Speak {partyBLang.toUpperCase()}</span>
-                  </>
-                )}
-              </button>
-
-              <div className="min-w-0 flex-1">
-                <AcousticRibbon
-                  level={levelB}
-                  active={liveSide === "B" || levelB > 0.05}
-                  accent={liveSide === "B" ? "vermilion" : levelB > 0.05 ? "forest" : "ink"}
-                  statusLabel={
-                    liveSide === "B"
-                      ? liveStatus === "connecting"
-                        ? "Connecting Mic…"
-                        : "Recording Live"
-                      : levelB > 0.05
-                        ? "Translated Voice"
-                        : "Ready for Voice"
-                  }
-                />
-              </div>
-            </div>
-
-            {liveSide === "B" && (liveInputTranscript || liveOutputTranscript) && (
-              <div className="mt-3 border-l-2 border-[var(--vermilion)] pl-3 text-xs">
-                <p className="text-[var(--ink)]">{liveInputTranscript || "Listening…"}</p>
-                {liveOutputTranscript && (
-                  <p className="mt-0.5 font-serif italic text-[var(--ink-muted)]">
-                    → {liveOutputTranscript}
-                  </p>
-                )}
-              </div>
-            )}
-
-            <form
-              className="mt-3 flex items-center gap-2 rounded-[4px] border border-[var(--rule-strong)] bg-[var(--paper)] p-1.5 pl-3 focus-within:border-[var(--ink)] focus-within:bg-[#fcfbf8]"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!draftB.trim()) return;
-                const text = draftB;
-                setDraftB("");
-                void submitTurn({ side: "B", text, mode: "typed" });
-              }}
-            >
-              <input
-                value={draftB}
-                onChange={(e) => setDraftB(e.target.value)}
-                disabled={processingSide !== null}
-                placeholder={`Or type a message in ${langLabel(partyBLang)}…`}
-                className="w-full bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-faint)] outline-none"
-              />
-              <button
-                type="submit"
-                disabled={processingSide !== null || !draftB.trim()}
-                className="btn-primary-tactile inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em]"
-              >
-                <Send className="h-3 w-3" strokeWidth={2} />
-                <span>Send</span>
-              </button>
-            </form>
-          </div>
-        </div>
-
-        {/* Expandable Calibrated Signal Strip (inline inside console, zero dashboard cards) */}
-        {signalsExpanded && audit && (
-          <div className="border-t border-[var(--rule)] bg-[var(--paper-tint)]/55">
-            <div className="mx-auto grid max-w-[1440px] gap-4 px-5 py-3.5 sm:grid-cols-3 lg:grid-cols-6 sm:px-8">
-              {audit.signals.map((sig) => (
-                <div key={sig.key} className="space-y-0.5">
-                  <p className="text-[11px] font-medium text-[var(--ink)]">{sig.label}</p>
-                  <p className="font-mono text-xs tabular">
-                    <span
-                      className={
-                        sig.triggered
-                          ? "font-semibold text-[var(--vermilion)]"
-                          : "text-[var(--forest)]"
-                      }
-                    >
-                      P={Math.round(sig.probability * 100)}%
-                    </span>
-                    <span className="ml-2 text-[10px] text-[var(--ink-faint)]">
-                      c={Math.round(sig.confidence * 100)}%
-                    </span>
-                  </p>
-                </div>
-              ))}
             </div>
           </div>
         )}
-      </section>
 
-      {/* 3. Asymmetric Editorial Body: Living Bilingual Accord Sheet (64%) + Spoken Marginalia (36%) */}
+        {/* 1C. Full-Width Braun Acoustic Interpreter Console (Dark Charcoal Surface) */}
+        <section
+          aria-label="Live Voice Interpreter Console"
+          className="bg-[#201d1a]/95"
+        >
+          <div className="mx-auto grid max-w-[1440px] divide-y divide-[var(--stage-rule)] lg:grid-cols-[1fr_208px_1fr] lg:divide-x lg:divide-y-0">
+            {/* PARTY A ACOUSTIC DECK */}
+            <div className="px-5 py-4 sm:px-7">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--stage-muted)]">
+                    Side A · Exporter / Origin · Click name to edit
+                  </p>
+                  <div className="mt-0.5 flex items-center gap-1.5">
+                    <input
+                      aria-label="Party A name"
+                      value={partyAName}
+                      onChange={(e) => setPartyAName(e.target.value)}
+                      onBlur={() => void broadcastRoomState({ partyAName })}
+                      placeholder="Party A Name"
+                      className="editable-field-dark w-full max-w-[230px] px-1 py-0.5 font-serif text-[18px] font-medium text-[var(--stage-ink)]"
+                    />
+                    <Pencil className="h-3 w-3 shrink-0 text-[var(--gold)]/60" strokeWidth={1.75} />
+                  </div>
+                </div>
+                <select
+                  aria-label="Party A language"
+                  value={partyALang}
+                  onChange={(e) => setPartyALang(e.target.value)}
+                  className="btn-dark-tactile shrink-0 px-2.5 py-1.5 font-mono text-xs text-[var(--stage-ink)] outline-none"
+                >
+                  {SUPPORTED_LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code} className="bg-[#1f1c19] text-[#f5efe4]">
+                      {l.nativeLabel}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="mt-3.5 flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={processingSide !== null || liveSide === "B"}
+                  onClick={() => void toggleLiveMic("A")}
+                  aria-label={
+                    liveSide === "A"
+                      ? `Stop speaking and translate to ${langLabel(partyBLang)}`
+                      : `Click to speak in ${langLabel(partyALang)}`
+                  }
+                  className={`inline-flex shrink-0 items-center gap-2 px-3.5 py-2.5 font-mono text-[11px] font-bold uppercase tracking-[0.08em] ${
+                    liveSide === "A"
+                      ? "btn-accent-tactile recording-pulse"
+                      : "btn-gold-tactile"
+                  }`}
+                >
+                  {liveSide === "A" ? (
+                    <>
+                      <Square className="h-3.5 w-3.5 fill-current" />
+                      <span>Stop</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="h-2 w-2 rounded-full bg-[var(--vermilion)]" />
+                      <Mic className="h-3.5 w-3.5" strokeWidth={2.2} />
+                      <span>Speak {partyALang.toUpperCase()}</span>
+                    </>
+                  )}
+                </button>
+
+                <div className="min-w-0 flex-1">
+                  <AcousticRibbon
+                    level={levelA}
+                    active={liveSide === "A" || levelA > 0.05}
+                    accent={liveSide === "A" ? "vermilion" : "gold"}
+                    theme="dark"
+                    statusLabel={
+                      liveSide === "A"
+                        ? liveStatus === "connecting"
+                          ? "Connecting Mic…"
+                          : "Recording Live"
+                        : levelA > 0.05
+                          ? "Voice Incoming"
+                          : "Ready for Voice"
+                    }
+                  />
+                </div>
+              </div>
+
+              {liveSide === "A" && (liveInputTranscript || liveOutputTranscript) && (
+                <div className="mt-3 border-l-2 border-[var(--gold)] pl-3 text-xs">
+                  <p className="text-[var(--stage-ink)]">{liveInputTranscript || "Listening…"}</p>
+                  {liveOutputTranscript && (
+                    <p className="mt-0.5 font-serif italic text-[var(--gold)]">
+                      → {liveOutputTranscript}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <form
+                className="mt-3 flex items-center gap-2 rounded-[4px] border border-[var(--stage-rule)] bg-[#151311] p-1.5 pl-3 focus-within:border-[var(--gold)]"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!draftA.trim()) return;
+                  const text = draftA;
+                  setDraftA("");
+                  void submitTurn({ side: "A", text, mode: "typed" });
+                }}
+              >
+                <input
+                  value={draftA}
+                  onChange={(e) => setDraftA(e.target.value)}
+                  disabled={processingSide !== null}
+                  placeholder={`Or type in ${langLabel(partyALang)}…`}
+                  className="w-full bg-transparent text-xs text-[var(--stage-ink)] placeholder:text-[var(--stage-muted)]/70 outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={processingSide !== null || !draftA.trim()}
+                  className="btn-gold-tactile inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em]"
+                >
+                  <Send className="h-3 w-3" strokeWidth={2.2} />
+                  <span>Send</span>
+                </button>
+              </form>
+            </div>
+
+            {/* CENTER CALIBRATED RISK DIAL */}
+            <div className="flex flex-col items-center justify-center bg-[#181613] px-4 py-4 text-center">
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--stage-muted)]">
+                Drift Risk
+              </p>
+              <p
+                className={`mt-1 font-mono text-3xl font-semibold tracking-tight tabular ${
+                  !audit
+                    ? "text-[var(--stage-muted)]/55"
+                    : currentRiskPct >= 58
+                      ? "text-[#f26b52]"
+                      : "text-[#66cf9b]"
+                }`}
+              >
+                {audit ? `${currentRiskPct}%` : "——"}
+              </p>
+              {exposure && exposure.atRiskAmount > 0 ? (
+                <p className="mt-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[#f26b52] tabular">
+                  {formatMoney(exposure.atRiskAmount, exposure.currency)} at risk
+                </p>
+              ) : protectedAmount > 0 ? (
+                <p className="mt-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[#66cf9b] tabular">
+                  {formatMoney(
+                    protectedAmount,
+                    exposure?.currency ?? referenceDocument?.currency ?? "USD",
+                  )}{" "}
+                  protected ✓
+                </p>
+              ) : (
+                <p className="mt-1 font-serif text-xs italic text-[var(--gold)]">
+                  {audit
+                    ? peakRiskPct > currentRiskPct + 8
+                      ? `down from ${peakRiskPct}% peak`
+                      : audit.readinessLabel
+                    : `${partyALang.toUpperCase()} ⇄ ${partyBLang.toUpperCase()}`}
+                </p>
+              )}
+              {audit && (
+                <button
+                  type="button"
+                  onClick={() => setSignalsExpanded((v) => !v)}
+                  className="btn-dark-tactile mt-2 inline-flex items-center gap-1 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em]"
+                >
+                  <span>
+                    {signalsExpanded ? "Hide Matrix" : `${audit.signals.length} Signals`}
+                  </span>
+                  {signalsExpanded ? (
+                    <ChevronUp className="h-3 w-3" />
+                  ) : (
+                    <ChevronDown className="h-3 w-3" />
+                  )}
+                </button>
+              )}
+            </div>
+
+            {/* PARTY B ACOUSTIC DECK */}
+            <div className="px-5 py-4 sm:px-7">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--stage-muted)]">
+                    Side B · Overseas Buyer · Click name to edit
+                  </p>
+                  <div className="mt-0.5 flex items-center gap-1.5">
+                    <input
+                      aria-label="Party B name"
+                      value={partyBName}
+                      onChange={(e) => setPartyBName(e.target.value)}
+                      onBlur={() => void broadcastRoomState({ partyBName })}
+                      placeholder="Party B Name"
+                      className="editable-field-dark w-full max-w-[230px] px-1 py-0.5 font-serif text-[18px] font-medium text-[var(--stage-ink)]"
+                    />
+                    <Pencil className="h-3 w-3 shrink-0 text-[var(--gold)]/60" strokeWidth={1.75} />
+                  </div>
+                </div>
+                <select
+                  aria-label="Party B language"
+                  value={partyBLang}
+                  onChange={(e) => setPartyBLang(e.target.value)}
+                  className="btn-dark-tactile shrink-0 px-2.5 py-1.5 font-mono text-xs text-[var(--stage-ink)] outline-none"
+                >
+                  {SUPPORTED_LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code} className="bg-[#1f1c19] text-[#f5efe4]">
+                      {l.nativeLabel}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="mt-3.5 flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={processingSide !== null || liveSide === "A"}
+                  onClick={() => void toggleLiveMic("B")}
+                  aria-label={
+                    liveSide === "B"
+                      ? `Stop speaking and translate to ${langLabel(partyALang)}`
+                      : `Click to speak in ${langLabel(partyBLang)}`
+                  }
+                  className={`inline-flex shrink-0 items-center gap-2 px-3.5 py-2.5 font-mono text-[11px] font-bold uppercase tracking-[0.08em] ${
+                    liveSide === "B"
+                      ? "btn-accent-tactile recording-pulse"
+                      : "btn-gold-tactile"
+                  }`}
+                >
+                  {liveSide === "B" ? (
+                    <>
+                      <Square className="h-3.5 w-3.5 fill-current" />
+                      <span>Stop</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="h-2 w-2 rounded-full bg-[var(--vermilion)]" />
+                      <Mic className="h-3.5 w-3.5" strokeWidth={2.2} />
+                      <span>Speak {partyBLang.toUpperCase()}</span>
+                    </>
+                  )}
+                </button>
+
+                <div className="min-w-0 flex-1">
+                  <AcousticRibbon
+                    level={levelB}
+                    active={liveSide === "B" || levelB > 0.05}
+                    accent={liveSide === "B" ? "vermilion" : levelB > 0.05 ? "forest" : "gold"}
+                    theme="dark"
+                    statusLabel={
+                      liveSide === "B"
+                        ? liveStatus === "connecting"
+                          ? "Connecting Mic…"
+                          : "Recording Live"
+                        : levelB > 0.05
+                          ? "Translated Voice"
+                          : "Ready for Voice"
+                    }
+                  />
+                </div>
+              </div>
+
+              {liveSide === "B" && (liveInputTranscript || liveOutputTranscript) && (
+                <div className="mt-3 border-l-2 border-[var(--gold)] pl-3 text-xs">
+                  <p className="text-[var(--stage-ink)]">{liveInputTranscript || "Listening…"}</p>
+                  {liveOutputTranscript && (
+                    <p className="mt-0.5 font-serif italic text-[var(--gold)]">
+                      → {liveOutputTranscript}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <form
+                className="mt-3 flex items-center gap-2 rounded-[4px] border border-[var(--stage-rule)] bg-[#151311] p-1.5 pl-3 focus-within:border-[var(--gold)]"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!draftB.trim()) return;
+                  const text = draftB;
+                  setDraftB("");
+                  void submitTurn({ side: "B", text, mode: "typed" });
+                }}
+              >
+                <input
+                  value={draftB}
+                  onChange={(e) => setDraftB(e.target.value)}
+                  disabled={processingSide !== null}
+                  placeholder={`Or type in ${langLabel(partyBLang)}…`}
+                  className="w-full bg-transparent text-xs text-[var(--stage-ink)] placeholder:text-[var(--stage-muted)]/70 outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={processingSide !== null || !draftB.trim()}
+                  className="btn-gold-tactile inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em]"
+                >
+                  <Send className="h-3 w-3" strokeWidth={2.2} />
+                  <span>Send</span>
+                </button>
+              </form>
+            </div>
+          </div>
+
+          {/* Expandable Calibrated Signal Strip (Dark Stage) */}
+          {signalsExpanded && audit && (
+            <div className="border-t border-[var(--stage-rule)] bg-[#161411]">
+              <div className="mx-auto grid max-w-[1440px] gap-4 px-5 py-3.5 sm:grid-cols-3 lg:grid-cols-6 sm:px-8">
+                {audit.signals.map((sig) => (
+                  <div key={sig.key} className="space-y-0.5">
+                    <p className="text-[11px] font-medium text-[var(--stage-ink)]">{sig.label}</p>
+                    <p className="font-mono text-xs tabular">
+                      <span
+                        className={
+                          sig.triggered
+                            ? "font-semibold text-[#f26b52]"
+                            : "text-[#66cf9b]"
+                        }
+                      >
+                        P={Math.round(sig.probability * 100)}%
+                      </span>
+                      <span className="ml-2 text-[10px] text-[var(--stage-muted)]">
+                        c={Math.round(sig.confidence * 100)}%
+                      </span>
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* =====================================================================
+          ZONE 2: WARM ARCHIVAL PAPER NEGOTIATION TABLE (64%) + SPOKEN RECORD (36%)
+          Crisp light-paper contrast for reading clauses, redlines & sealing
+         ===================================================================== */}
       <main className="mx-auto grid w-full max-w-[1440px] flex-1 lg:grid-cols-[minmax(0,1.75fr)_minmax(320px,1fr)]">
         {/* HERO LEFT/CENTER — THE LIVING BILINGUAL ACCORD SHEET */}
         <section className="flex flex-col border-b border-[var(--rule-strong)] bg-[var(--paper-sheet)] px-5 py-6 sm:px-9 lg:border-b-0 lg:border-r">
-          {/* Document Masthead */}
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--rule-strong)] pb-4">
-            <div className="min-w-0 flex-1">
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
-                Living Bilateral Accord · {langLabel(partyALang)} / {langLabel(partyBLang)} · Click title to rename
-              </p>
-              <div className="mt-1 flex items-center gap-2">
-                <input
-                  aria-label="Deal title"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  onBlur={() => void broadcastRoomState({ title })}
-                  placeholder="Enter Bilateral Deal Title…"
-                  className="editable-field w-full max-w-[520px] px-1 py-0.5 font-serif text-2xl font-normal tracking-[-0.02em] text-[var(--ink)] sm:text-[31px]"
-                />
-                <Pencil className="h-3.5 w-3.5 shrink-0 text-[var(--ink-faint)]" strokeWidth={1.75} />
+          {/* Document Masthead with Active Craft Lot Visual Anchor */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--rule-strong)] pb-4">
+            <div className="flex min-w-0 flex-1 items-center gap-4">
+              {/* Craft Lot Photo Thumbnail (or Upload Product Photo in Custom Deal mode) */}
+              <input
+                ref={productPhotoInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => setCustomProductImage(String(reader.result || ""));
+                  reader.readAsDataURL(file);
+                }}
+              />
+              {activeLotImage ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (scenarioId === "custom") productPhotoInputRef.current?.click();
+                  }}
+                  title={scenarioId === "custom" ? "Click to change product photo" : activeScenario?.title}
+                  className={`relative h-16 w-20 shrink-0 overflow-hidden rounded-[4px] border border-[var(--rule-strong)] bg-[#1a1816] shadow-sm ${
+                    scenarioId === "custom" ? "cursor-pointer hover:opacity-90" : "cursor-default"
+                  }`}
+                >
+                  <img
+                    src={activeLotImage}
+                    alt={title}
+                    className="h-full w-full object-cover"
+                  />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => productPhotoInputRef.current?.click()}
+                  className="btn-tactile flex h-16 w-20 shrink-0 flex-col items-center justify-center gap-1 text-[var(--ink-muted)]"
+                  title="Attach a photo of the product or craft lot being negotiated"
+                >
+                  <ImagePlus className="h-4 w-4" strokeWidth={1.75} />
+                  <span className="font-mono text-[8.5px] uppercase tracking-wider">Add Photo</span>
+                </button>
+              )}
+
+              <div className="min-w-0 flex-1">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
+                  {activeScenario
+                    ? `${activeScenario.lotCode} · ${activeScenario.origin}`
+                    : `02 / Living Bilateral Accord · ${langLabel(partyALang)} / ${langLabel(partyBLang)}`}
+                </p>
+                <div className="mt-0.5 flex items-center gap-2">
+                  <input
+                    aria-label="Deal title"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    onBlur={() => void broadcastRoomState({ title })}
+                    placeholder="Enter Bilateral Deal Title…"
+                    className="editable-field w-full max-w-[480px] px-1 py-0.5 font-serif text-2xl font-normal tracking-[-0.02em] text-[var(--ink)] sm:text-[28px]"
+                  />
+                  <Pencil className="h-3.5 w-3.5 shrink-0 text-[var(--ink-faint)]" strokeWidth={1.75} />
+                </div>
               </div>
             </div>
 

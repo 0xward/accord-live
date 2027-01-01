@@ -337,19 +337,24 @@ export default function AccordMemoModal({
             </div>
           </div>
 
-          {/* Upgrade 4: Cryptographic SHA-256 Verification Seal */}
-          <div className="border border-[var(--rule-strong)] bg-[var(--paper-verified)]/70 px-4 py-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--forest)]">
-                Cryptographic SHA-256 Verification Seal
+          {/* Upgrade 4: Perforated Workshop Certificate SHA-256 Seal (inspired by tactile craft tickets) */}
+          <div className="ticket-seal px-7 py-4 text-[var(--ink)]">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-dashed border-[#1a1816]/35 pb-2">
+              <span className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#1a1816]">
+                ACCORDLIVE EXPORT SEAL · VERIFIED SHA-256 TICKET
               </span>
-              <span className="font-mono text-[10px] text-[var(--ink-muted)] tabular">
+              <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#4c4539] tabular">
                 Sealed {sealedAt ? sealedAt.replace("T", " ").slice(0, 19) + " UTC" : "now"}
               </span>
             </div>
-            <p className="mt-1.5 break-all font-mono text-[11px] text-[var(--ink)] select-all">
-              {sealHash || "Computing SHA-256 digest…"}
-            </p>
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3">
+              <p className="min-w-0 flex-1 break-all font-mono text-[11px] font-medium text-[#1a1816] select-all">
+                {sealHash || "Computing SHA-256 digest…"}
+              </p>
+              <span className="shrink-0 border border-[#19593e] bg-[#19593e] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#f5efe4]">
+                Tamper-Evident ✓
+              </span>
+            </div>
           </div>
 
           {/* Spoken-vs-Document Conflict Resolution Log */}

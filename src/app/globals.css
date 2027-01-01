@@ -8,6 +8,13 @@
 
 :root {
   color-scheme: light;
+  --stage: #1a1816;
+  --stage-surface: #23201c;
+  --stage-rule: rgba(234, 210, 154, 0.18);
+  --stage-ink: #f5efe4;
+  --stage-muted: #b3aa9c;
+  --gold: #ead29a;
+  --gold-deep: #c7a762;
   --paper: #f6f3ec;
   --paper-sheet: #fbf9f4;
   --paper-tint: #efeae0;
@@ -35,11 +42,18 @@ body {
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.032'/%3E%3C/svg%3E");
 }
 
+/* Subtle acoustic speaker-grille / dark teak studio texture */
+.stage-grille {
+  background-color: var(--stage);
+  background-image: radial-gradient(rgba(234, 210, 154, 0.08) 1px, transparent 1px);
+  background-size: 10px 10px;
+}
+
 .tabular {
   font-variant-numeric: tabular-nums;
 }
 
-/* Braun-inspired tactile keycap buttons: unmistakable click affordance on archival paper */
+/* Light-surface Braun tactile keycap buttons */
 .btn-tactile {
   cursor: pointer;
   border: 1px solid var(--rule-strong);
@@ -63,6 +77,58 @@ body {
 .btn-tactile:disabled {
   cursor: not-allowed;
   opacity: 0.42;
+}
+
+/* Dark-stage tactile keycap buttons */
+.btn-dark-tactile {
+  cursor: pointer;
+  border: 1px solid rgba(234, 210, 154, 0.28);
+  border-radius: 4px;
+  background-color: #25221e;
+  color: var(--stage-ink);
+  box-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.55);
+  transition: background-color 140ms ease, border-color 140ms ease, transform 80ms ease, box-shadow 80ms ease;
+}
+
+.btn-dark-tactile:hover:not(:disabled) {
+  background-color: #2f2b26;
+  border-color: var(--gold);
+}
+
+.btn-dark-tactile:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 0 0 rgba(0, 0, 0, 0.55);
+}
+
+.btn-dark-tactile:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+/* Warm teak-gold push-button for primary voice actions on the dark stage */
+.btn-gold-tactile {
+  cursor: pointer;
+  border: 1px solid #c7a762;
+  border-radius: 4px;
+  background-color: var(--gold);
+  color: #151412;
+  box-shadow: 0 2px 0 #9f8141, 0 4px 12px rgba(0, 0, 0, 0.35);
+  transition: background-color 140ms ease, transform 80ms ease, box-shadow 80ms ease;
+}
+
+.btn-gold-tactile:hover:not(:disabled) {
+  background-color: #f3dfb0;
+}
+
+.btn-gold-tactile:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 0.5px 0 #9f8141;
+}
+
+.btn-gold-tactile:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+  box-shadow: none;
 }
 
 .btn-primary-tactile {
@@ -96,7 +162,7 @@ body {
   border-radius: 4px;
   background-color: var(--vermilion);
   color: #fcfbf8;
-  box-shadow: 0 2px 0 #7a1e0f, 0 4px 12px rgba(191, 52, 29, 0.22);
+  box-shadow: 0 2px 0 #7a1e0f, 0 4px 12px rgba(191, 52, 29, 0.24);
   transition: background-color 140ms ease, transform 80ms ease, box-shadow 80ms ease;
 }
 
@@ -115,7 +181,7 @@ body {
   box-shadow: none;
 }
 
-/* Inline-editable contract field (Notion/editorial pattern) */
+/* Inline-editable contract fields (light & dark variants) */
 .editable-field {
   border-radius: 3px;
   border-bottom: 1px dashed rgba(21, 20, 18, 0.22);
@@ -134,10 +200,41 @@ body {
   border-bottom: 1.5px solid var(--ink);
 }
 
+.editable-field-dark {
+  border-radius: 3px;
+  border-bottom: 1px dashed rgba(234, 210, 154, 0.34);
+  background: transparent;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.editable-field-dark:hover {
+  background-color: rgba(234, 210, 154, 0.08);
+  border-bottom-color: var(--gold);
+}
+
+.editable-field-dark:focus {
+  outline: none;
+  background-color: rgba(234, 210, 154, 0.12);
+  border-bottom: 1.5px solid var(--gold);
+}
+
+/* Perforated Export Workshop Ticket Seal (inspired by physical craft workshop tickets) */
+.ticket-seal {
+  position: relative;
+  background-color: #f1e3be;
+  border-top: 1.5px solid #1a1816;
+  border-bottom: 1.5px solid #1a1816;
+  background-image:
+    radial-gradient(circle at 0 10px, var(--paper-sheet) 5px, transparent 5.5px),
+    radial-gradient(circle at 100% 10px, var(--paper-sheet) 5px, transparent 5.5px);
+  background-size: 100% 20px;
+  background-repeat: repeat-y;
+}
+
 /* Tactile hardware record button pulse */
 @keyframes pulse-ring {
   0% {
-    box-shadow: 0 0 0 0 rgba(191, 52, 29, 0.36);
+    box-shadow: 0 0 0 0 rgba(191, 52, 29, 0.45);
   }
   70% {
     box-shadow: 0 0 0 10px rgba(191, 52, 29, 0);
@@ -186,7 +283,8 @@ body {
 
 @media print {
   body,
-  .paper-grain {
+  .paper-grain,
+  .stage-grille {
     background: #ffffff !important;
     background-image: none !important;
     color: #111111 !important;

@@ -189,6 +189,10 @@ export interface ScenarioTurn {
 
 export interface NegotiationScenario {
   id: string;
+  lotCode: string;
+  origin: string;
+  specLine: string;
+  imageUrl: string;
   title: string;
   subtitle: string;
   partyAName: string;

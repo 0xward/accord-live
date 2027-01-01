@@ -24,6 +24,7 @@ import {
   VolumeX,
   ZoomIn,
 } from "lucide-react";
+import AccordLogo from "./AccordLogo";
 import AcousticRibbon from "./AcousticRibbon";
 import AccordMemoModal from "./AccordMemoModal";
 import CraftLightboxModal, { type LightboxImageData } from "./CraftLightboxModal";
@@ -1058,10 +1059,13 @@ export default function AccordStage() {
         {/* 1A. Quiet Masthead */}
         <header className="border-b border-[var(--stage-rule)] bg-[#141210]/85 backdrop-blur-sm">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-3.5 sm:px-8">
-            <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
-              <h1 className="font-serif text-[25px] font-medium tracking-[-0.02em] text-[var(--gold)]">
-                AccordLive
-              </h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <div className="flex items-center gap-2.5">
+                <AccordLogo className="h-7 w-7 shrink-0" />
+                <h1 className="font-serif text-[25px] leading-none font-medium tracking-[-0.02em] text-[var(--gold)]">
+                  AccordLive
+                </h1>
+              </div>
               <span className="hidden h-3.5 w-px bg-[var(--stage-rule)] sm:inline-block" />
               <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--stage-muted)]">
                 Craft Export &amp; Cross-Border Negotiation Desk

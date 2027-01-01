@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import AccordLogo from "./AccordLogo";
 import {
   buildBilingualMarkdown,
   buildCanonicalSealPayload,
@@ -183,27 +184,30 @@ export default function AccordMemoModal({
       <div className="print-sheet relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden border border-[var(--rule-strong)] bg-[var(--paper-sheet)] text-[var(--ink)] shadow-[0_32px_90px_rgba(21,20,18,0.28)]">
         {/* Document Header */}
         <div className="flex items-start justify-between gap-4 border-b border-[var(--rule-strong)] px-8 py-6">
-          <div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--forest)]">
-              Tamper-Evident Bilateral Confirmation Addendum
-              {lotCode ? ` · ${lotCode}` : ""}
-            </p>
-            <h2 className="mt-1.5 font-serif text-3xl font-normal tracking-tight text-[var(--ink)]">
-              {title}
-            </h2>
-            <p className="mt-1 text-xs text-[var(--ink-muted)]">
-              Between <strong className="font-medium text-[var(--ink)]">{partyAName}</strong> ({partyALangLabel}) and{" "}
-              <strong className="font-medium text-[var(--ink)]">{partyBName}</strong> ({partyBLangLabel})
-              {origin && <>{" · "}{origin}</>}
-              {referenceDocument && (
-                <>
-                  {" · "}Ref: <strong className="font-medium text-[var(--ink)]">{referenceDocument.fileName}</strong>
-                  {referenceDocument.declaredDealValue > 0 && (
-                    <> ({formatMoney(referenceDocument.declaredDealValue, referenceDocument.currency)})</>
-                  )}
-                </>
-              )}
-            </p>
+          <div className="flex items-start gap-3.5">
+            <AccordLogo className="mt-0.5 h-9 w-9 shrink-0" />
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--forest)]">
+                Tamper-Evident Bilateral Confirmation Addendum
+                {lotCode ? ` · ${lotCode}` : ""}
+              </p>
+              <h2 className="mt-1.5 font-serif text-3xl font-normal tracking-tight text-[var(--ink)]">
+                {title}
+              </h2>
+              <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                Between <strong className="font-medium text-[var(--ink)]">{partyAName}</strong> ({partyALangLabel}) and{" "}
+                <strong className="font-medium text-[var(--ink)]">{partyBName}</strong> ({partyBLangLabel})
+                {origin && <>{" · "}{origin}</>}
+                {referenceDocument && (
+                  <>
+                    {" · "}Ref: <strong className="font-medium text-[var(--ink)]">{referenceDocument.fileName}</strong>
+                    {referenceDocument.declaredDealValue > 0 && (
+                      <> ({formatMoney(referenceDocument.declaredDealValue, referenceDocument.currency)})</>
+                    )}
+                  </>
+                )}
+              </p>
+            </div>
           </div>
           <button
             type="button"

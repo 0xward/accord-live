@@ -72,7 +72,7 @@ export default function DisputeGuardCard({
   onPlayCounterAudio,
   onCommitCounterOffer,
 }: DisputeGuardCardProps) {
-  const [breakdownOpen, setBreakdownOpen] = useState(false);
+  const [breakdownOpen, setBreakdownOpen] = useState(true);
 
   const guard = term.guard;
   if (!guard) return null;

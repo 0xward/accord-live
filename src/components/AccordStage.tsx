@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   FileText,
+  HelpCircle,
   ImagePlus,
   Mic,
   Pencil,
@@ -25,6 +26,7 @@ import {
 import AcousticRibbon from "./AcousticRibbon";
 import AccordMemoModal from "./AccordMemoModal";
 import DisputeGuardCard from "./DisputeGuardCard";
+import HowItWorksModal from "./HowItWorksModal";
 import InviteRoomModal from "./InviteRoomModal";
 import {
   saveVerifiedAccord,
@@ -139,6 +141,8 @@ export default function AccordStage() {
   const [inviteOpen, setInviteOpen] = useState<boolean>(false);
   const [traceOpen, setTraceOpen] = useState<boolean>(false);
   const [archiveOpen, setArchiveOpen] = useState<boolean>(false);
+  const [helpOpen, setHelpOpen] = useState<boolean>(false);
+  const [helpTab, setHelpTab] = useState<"guide" | "drift">("guide");
   const [keyModalOpen, setKeyModalOpen] = useState<boolean>(false);
   const [signalsExpanded, setSignalsExpanded] = useState<boolean>(false);
 
@@ -1084,6 +1088,17 @@ export default function AccordStage() {
                 <Activity className="h-3.5 w-3.5 text-[var(--gold)]" strokeWidth={1.75} />
                 <span>Trace{telemetry.length > 0 ? ` [${telemetry.length}]` : ""}</span>
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setHelpTab("guide");
+                  setHelpOpen(true);
+                }}
+                className="btn-dark-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5"
+              >
+                <HelpCircle className="h-3.5 w-3.5 text-[var(--gold)]" strokeWidth={1.75} />
+                <span>How It Works</span>
+              </button>
               {(serverKeyConfigured === false || Boolean(customApiKey)) && (
                 <button
                   type="button"
@@ -1333,9 +1348,18 @@ export default function AccordStage() {
 
             {/* CENTER CALIBRATED RISK DIAL */}
             <div className="flex flex-col items-center justify-center bg-[#181613] px-4 py-4 text-center">
-              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--stage-muted)]">
-                Drift Risk
-              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setHelpTab("drift");
+                  setHelpOpen(true);
+                }}
+                title="How Drift Risk is calibrated"
+                className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--stage-muted)] transition hover:text-[var(--gold)]"
+              >
+                <span>Drift Risk</span>
+                <HelpCircle className="h-3 w-3 opacity-75" strokeWidth={1.75} />
+              </button>
               <p
                 className={`mt-1 font-mono text-3xl font-semibold tracking-tight tabular ${
                   !audit
@@ -1996,6 +2020,12 @@ export default function AccordStage() {
         roomId={roomId}
         connected={roomSyncConnected}
         onClose={() => setInviteOpen(false)}
+      />
+
+      <HowItWorksModal
+        open={helpOpen}
+        initialTab={helpTab}
+        onClose={() => setHelpOpen(false)}
       />
 
       {/* API Key Modal */}

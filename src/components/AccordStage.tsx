@@ -1326,7 +1326,7 @@ export default function AccordStage() {
                       )}
                     </span>
                     <span className="mx-2 text-[var(--rule-strong)]">·</span>
-                    <span>{referenceDocument.clauses.length} binding clauses indexed</span>
+                    <span>{referenceDocument.clauses.length} clauses</span>
                   </p>
                 ) : (
                   <p className="font-mono text-[11px] text-[var(--ink-faint)]">

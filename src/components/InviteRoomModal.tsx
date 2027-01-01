@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
 
 interface InviteRoomModalProps {
   open: boolean;
   roomId: string;
   connected: boolean;
+  onNewRoom?: () => void;
   onClose: () => void;
 }
 
@@ -13,6 +15,7 @@ export default function InviteRoomModal({
   open,
   roomId,
   connected,
+  onNewRoom,
   onClose,
 }: InviteRoomModalProps) {
   const [copied, setCopied] = useState(false);
@@ -69,21 +72,36 @@ export default function InviteRoomModal({
         </div>
 
         <p className="mt-4 text-[13px] leading-relaxed text-[var(--ink-muted)]">
-          Open this link on a second phone or browser window. Both sides see
-          synchronized bilingual clauses and redline Dispute Guards live, with
-          zero sign-in required.
+          Every visitor starts in a private, auto-generated room. Open this link
+          in a second browser tab, window, or device to sync bilingual clauses
+          and redline Dispute Guards live with zero sign-in required.
         </p>
 
         <div className="mt-5 border-y border-[var(--rule)] py-4">
           <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em]">
             <span className="text-[var(--ink-faint)]">Room Code</span>
             <span className="text-[var(--forest)]">
-              {connected ? "● Live Sync Active" : "Ready"}
+              {connected ? "● Live Sync Active" : "● Ready to Sync"}
             </span>
           </div>
-          <p className="mt-1.5 font-mono text-2xl font-medium tracking-[0.22em] text-[var(--ink)]">
-            {roomId}
-          </p>
+          <div className="mt-1.5 flex items-center justify-between gap-3">
+            <p className="font-mono text-2xl font-medium tracking-[0.22em] text-[var(--ink)]">
+              {roomId}
+            </p>
+            {onNewRoom && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCopied(false);
+                  onNewRoom();
+                }}
+                className="btn-tactile inline-flex shrink-0 items-center gap-1.5 px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em]"
+              >
+                <RefreshCw className="h-3 w-3" strokeWidth={1.85} />
+                <span>New Room Code</span>
+              </button>
+            )}
+          </div>
           <p className="mt-2.5 break-all bg-[var(--paper-tint)] px-3 py-2 font-mono text-[11px] text-[var(--ink-muted)]">
             {shareUrl}
           </p>
@@ -92,7 +110,7 @@ export default function InviteRoomModal({
         <button
           type="button"
           onClick={copyLink}
-          className="mt-5 w-full bg-[var(--ink)] px-4 py-3 font-mono text-xs uppercase tracking-[0.14em] text-[var(--paper-sheet)] transition hover:bg-[#2c2a26]"
+          className="mt-5 w-full cursor-pointer bg-[var(--ink)] px-4 py-3 font-mono text-xs uppercase tracking-[0.14em] text-[var(--paper-sheet)] transition hover:bg-[#2c2a26]"
         >
           {copied ? "Party B Link Copied ✓" : "Copy Party B Link"}
         </button>

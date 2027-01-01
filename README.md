@@ -13,17 +13,19 @@
 
 ## The Problem
 
-Millions of cross-border craft exporters, independent studios, freelancers, and local workshops negotiate high-stakes commercial orders across languages every day. Standard translation tools fail in real commercial negotiations because they flatten legally binding nuances:
+**Field-Grounded Wedge — Indonesian Woodcraft Exports:** Indonesia's wood furniture and heritage craft industry (anchored in family-run workshops across **Jepara** and **Ubud**) exports billions of dollars annually, yet most workshops negotiate high-stakes wholesale orders over voice calls and messaging apps without in-house legal counsel or bilingual trade interpreters. Standard translation tools flatten legally binding commercial nuances—wiping out 20–35% of an exporter's gross margin before timber is even crated:
 
 - Turning *"siap kirim 2 minggu (FOB Semarang)"* into *"delivered to Los Angeles in 2 weeks"*.
 - Letting a buyer verbally assume *"express air freight, 10% Japan import consumption tax, and free post-carving motif tweaks are included"* while the written Export Spec explicitly excludes them.
-- Leaving custom-millwork deposit forfeiture, EU VAT, or revision caps unspoken until kiln-dried timber is already cut and margin is wiped out.
+- Leaving custom-millwork deposit forfeiture, EU VAT, or revision caps unspoken until kiln-dried timber is already cut.
+
+**Global Scale:** This exact spoken-vs-written liability gap repeats across trillions of dollars in cross-border B2B SME trade—from textile factories in Vietnam and coffee cooperatives in Latin America to architectural studios in Europe and freelance agencies worldwide. AccordLive ships with three field-grounded Indonesian export dossiers *and* a **Blank Bilateral Table** supporting **10 languages** (`ID`, `EN`, `JA`, `ES`, `FR`, `ZH`, `KO`, `DE`, `VI`, `TH`) and arbitrary uploaded PDF/photo commercial quotes.
 
 ## Who It Helps
 
-- **SME craft exporters & workshops** (e.g., Jepara solid-teak workshops and Ubud heritage carvers negotiating wholesale orders with buyers in Los Angeles, Tokyo, and Paris)
-- **Cross-border design studios, freelancers, and engineering agencies**
-- **Property hosts, merchants, and international buyers** who need live spoken translation bound directly to written commercial clauses
+- **SME exporters & craft workshops** (starting with Indonesian teak and carving ateliers in Jepara & Ubud negotiating directly with buyers in the US, Japan, and Europe)
+- **Global cross-border manufacturers, trading houses, and sourcing agents** working across 10 languages with written pro-forma quotes or Incoterms specs
+- **Independent studios, freelancers, and international buyers** who need live spoken translation bound directly to written commercial clauses
 
 ---
 
@@ -80,11 +82,11 @@ flowchart TB
 
 | Model | API Surface | Role in AccordLive |
 | --- | --- | --- |
-| `gemini-4-live-translate` | `BidiGenerateContent` (`v1beta` ephemeral tokens) | Real-time voice-replicated spoken translation (`ID ⇄ EN / JA / FR / ES / ZH / AR / DE / KO`) |
+| `gemini-4-live-translate` | `BidiGenerateContent` (`v1beta` ephemeral tokens) | Real-time voice-replicated spoken translation (`ID / EN / JA / ES / FR / ZH / KO / DE / VI / TH`) |
 | `gemini-3.5-flash-lite` | Interactions API (`thinking_level: "minimal"`) | Sub-5s bilingual clause compiler, Spoken-vs-Document `§Section` diffing, & 3-stance counter-offer drafting |
 | `gemini-decision-2` | Decisions API (`v1beta`, `0` output tokens) | ~200 ms calibrated probability scoring across 7 commercial dispute criteria |
 | `gemini-helium` | Interactions API + `google_search` tool | Multimodal PDF/photo quote ingestion & live USD landed-cost financial exposure grounding |
-| `gemini-3.8-flash-lite-tts` | Interactions API (`audio/wav`) | Natural translated audio playback for sample turns, typed turns, and diplomatic counter-offers |
+| `gemini-3.8-flash-lite-tts` | Interactions API (`v1beta`, `audio/wav`) | Natural translated voice synthesis for Spoken Record `Replay Voice` and diplomatic counter-offers |
 
 ---
 
@@ -92,11 +94,11 @@ flowchart TB
 
 1. **Setup:** Select `LOT #JPR-2719` (*Jepara Carved Relief Panels Export*, **Hendra Kusuma** in Indonesian ↔ **Kenji Takahashi** in Japanese). The pre-attached `Export-Spec-JPR-TKY-19.pdf` declares **USD 11,400**, **FOB Semarang ocean LCL freight** (`Spec §3`, excluding air freight & 10% Japan import tax), and **1 pre-carving chalk sketch** (`Spec §2`, post-carving tweaks billed at USD 320/panel).
 2. **Turn 1 & Turn 2 Clash:** Hendra quotes USD 11,400 + SVLK legality in Indonesian. Kenji replies in Japanese assuming express air freight, 10% Japanese consumption tax included, and free post-carving bird-motif adjustments.
-3. **Instant Vermilion Redline Intercept & `$ AT RISK`:** AccordLive compiles both languages in **4.8s**, flags **`Spec §3`** and **`Spec §2`** with verbatim written-vs-spoken proof, raises calibrated **Drift Risk to 98%**, and prices **`$3,820 AT RISK` (33.5% of the $11,400 order)**.
+3. **Instant Vermilion Redline Intercept & `$ AT RISK`:** AccordLive compiles both languages in ~5s, flags **`Spec §3`** with verbatim written-vs-spoken proof, raises calibrated **Drift Risk to 96–98%**, prices **`$2,820 AT RISK` (24.7% of the $11,400 order)** with an auto-expanded itemized breakdown, and populates the right-hand **Spoken Record** with side-coded turn cards, `Replay Voice` audio, and clickable **`Triggered §01 Redline · Inspect`** jump links.
 
 ![AccordLive Spoken-vs-Document Redline Intercept and Financial Exposure](docs/screenshots/02-redline-dispute-guard.png)
 
-4. **Diplomatic Counter-Offer, Clause Lock & `SHA-256` Seal:** Either side selects a binding bilingual resolution (or generates a face-saving voiced reply via *Protect Margin*, *Split 50/50*, or *Inclusive Upgrade*), locks all clauses in Indonesian and Japanese, converts `$3,820 AT RISK` into **`$3,820 PROTECTED ✓`**, and seals a tamper-evident **SHA-256** export ticket.
+4. **Diplomatic Counter-Offer, Clause Lock & `SHA-256` Seal:** Either side selects a binding bilingual resolution (or generates a face-saving voiced reply via *Protect Margin*, *Split 50/50*, or *Inclusive Upgrade*), locks all clauses in Indonesian and Japanese, drops calibrated **Drift Risk from 98% down to ~10% (`↓ from 98% peak`)**, converts `$ AT RISK` into **`$ PROTECTED ✓`**, and seals a tamper-evident **SHA-256** export ticket.
 
 ![AccordLive Verified SHA-256 Bilingual Export Seal Ticket](docs/screenshots/03-sha256-export-ticket.png)
 
@@ -192,13 +194,17 @@ src/
     layout.tsx                         Editorial typography (Fraunces, Instrument Sans, JetBrains Mono)
     api/                               Next.js Route Handlers (translate, accord, rooms, health)
   components/
+    AccordLogo.tsx                     Custom Bilateral Seal / Acoustic Bridge SVG logomark
     AccordStage.tsx                    Hybrid dark craft gallery + archival cotton-paper bilateral table
     AcousticRibbon.tsx                 60 FPS HTML5 Canvas calligraphic oscilloscope
     CraftLightboxModal.tsx             Click-to-zoom craft inspection lightbox (100%–275%) with Close button
     DisputeGuardCard.tsx               Redline intercept: Document diff, USD exposure & voice co-pilot
+    DriftRiskDial.tsx                  Animated cubic ease-out calibrated Drift Risk dial & severity bar
     HowItWorksModal.tsx                Editorial Quick Guide & calibrated Drift Risk / pipeline modal
     AccordMemoModal.tsx                Printable SHA-256 addendum, signature block, Markdown/PDF & archive
-    InviteRoomModal.tsx                Two-device live room invite dialog
+    InviteRoomModal.tsx                Two-device & two-tab live room invite dialog with room rotation
+    LanguageFlag.tsx                   Inline flat SVG flags for all 10 supported languages
+    SpokenRecordPanel.tsx              Side-coded spoken dialogue cards with Replay Voice & clause jump links
   lib/
     addendum.ts                        Canonical SHA-256 seal, Markdown addendum & signature builder
     calibration.ts                     Pure deterministic Drift Risk weighted calibration engine

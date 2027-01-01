@@ -167,6 +167,8 @@ export default function AccordStage() {
   const docInputRef = useRef<HTMLInputElement | null>(null);
   const productPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const roomChannelRef = useRef<BroadcastChannel | null>(null);
+  const latestSnapshotRef = useRef<RoomSnapshot | null>(null);
 
   const activeScenario = useMemo(
     () => (scenarioId === "custom" ? null : getScenarioById(scenarioId)),
@@ -255,66 +257,165 @@ export default function AccordStage() {
     };
   }, []);
 
+  const applyIncomingSnapshot = useCallback(
+    (snapshot: RoomSnapshot) => {
+      if (
+        snapshot.utterances.length === 0 &&
+        snapshot.terms.length === 0 &&
+        !snapshot.referenceDocument &&
+        activeDeviceSide === "BOTH"
+      ) {
+        return;
+      }
+      suppressSyncRef.current = true;
+      setTitle(snapshot.title);
+      setPartyALang(snapshot.partyALang);
+      setPartyBLang(snapshot.partyBLang);
+      setPartyAName(snapshot.partyAName);
+      setPartyBName(snapshot.partyBName);
+      setScenarioId(snapshot.scenarioId);
+      if (snapshot.scenarioId === "custom") {
+        setPartyARole("Exporter / Origin");
+        setPartyBRole("Overseas Buyer");
+      } else {
+        const sc = getScenarioById(snapshot.scenarioId);
+        setPartyARole(sc.partyARole);
+        setPartyBRole(sc.partyBRole);
+      }
+      if (snapshot.referenceDocument !== undefined) {
+        setReferenceDocument(snapshot.referenceDocument);
+      }
+      setUtterances((prev) => {
+        const localAudioById = new Map(
+          prev
+            .filter((u) => Boolean(u.audioBase64))
+            .map((u) => [
+              u.id,
+              { audioBase64: u.audioBase64, audioMimeType: u.audioMimeType },
+            ]),
+        );
+        return snapshot.utterances.map((u) => {
+          if (u.audioBase64) return u;
+          const localAudio = localAudioById.get(u.id);
+          return localAudio ? { ...u, ...localAudio } : u;
+        });
+      });
+      setTerms(snapshot.terms);
+      setAudit(snapshot.audit);
+      if (snapshot.exposure !== undefined) {
+        setExposure(snapshot.exposure);
+      }
+      setPeakRisk(snapshot.peakRisk);
+      setProtectedAmount(snapshot.protectedAmount ?? 0);
+      setTimeout(() => {
+        suppressSyncRef.current = false;
+      }, 120);
+    },
+    [activeDeviceSide],
+  );
+
+  // Keep a lightweight current snapshot ref for instant BroadcastChannel sync handshakes
+  useEffect(() => {
+    if (!roomId) return;
+    latestSnapshotRef.current = {
+      roomId,
+      title,
+      partyALang,
+      partyBLang,
+      partyAName,
+      partyBName,
+      scenarioId,
+      referenceDocument,
+      utterances: utterances.map((u) => ({
+        ...u,
+        audioBase64: undefined,
+        audioMimeType: undefined,
+      })),
+      terms,
+      audit,
+      exposure,
+      peakRisk,
+      protectedAmount,
+      locked: false,
+      updatedAt: new Date().toISOString(),
+    };
+  }, [
+    roomId,
+    title,
+    partyALang,
+    partyBLang,
+    partyAName,
+    partyBName,
+    scenarioId,
+    referenceDocument,
+    utterances,
+    terms,
+    audit,
+    exposure,
+    peakRisk,
+    protectedAmount,
+  ]);
+
   useEffect(() => {
     if (!roomId) return;
     const es = new EventSource(`/api/rooms/${encodeURIComponent(roomId)}`);
     es.onopen = () => setRoomSyncConnected(true);
-    es.onerror = () => setRoomSyncConnected(false);
+    es.onerror = () => {
+      if (!roomChannelRef.current) {
+        setRoomSyncConnected(false);
+      }
+    };
     es.onmessage = (event) => {
       try {
         const snapshot = JSON.parse(event.data) as RoomSnapshot;
-        if (
-          snapshot.utterances.length === 0 &&
-          snapshot.terms.length === 0 &&
-          !snapshot.referenceDocument &&
-          activeDeviceSide === "BOTH"
-        ) {
-          return;
-        }
-        suppressSyncRef.current = true;
-        setTitle(snapshot.title);
-        setPartyALang(snapshot.partyALang);
-        setPartyBLang(snapshot.partyBLang);
-        setPartyAName(snapshot.partyAName);
-        setPartyBName(snapshot.partyBName);
-        setScenarioId(snapshot.scenarioId);
-        if (snapshot.referenceDocument !== undefined) {
-          setReferenceDocument(snapshot.referenceDocument);
-        }
-        setUtterances((prev) => {
-          const localAudioById = new Map(
-            prev
-              .filter((u) => Boolean(u.audioBase64))
-              .map((u) => [
-                u.id,
-                { audioBase64: u.audioBase64, audioMimeType: u.audioMimeType },
-              ]),
-          );
-          return snapshot.utterances.map((u) => {
-            if (u.audioBase64) return u;
-            const localAudio = localAudioById.get(u.id);
-            return localAudio ? { ...u, ...localAudio } : u;
-          });
-        });
-        setTerms(snapshot.terms);
-        setAudit(snapshot.audit);
-        if (snapshot.exposure !== undefined) {
-          setExposure(snapshot.exposure);
-        }
-        setPeakRisk(snapshot.peakRisk);
-        setProtectedAmount(snapshot.protectedAmount ?? 0);
-        setTimeout(() => {
-          suppressSyncRef.current = false;
-        }, 120);
+        applyIncomingSnapshot(snapshot);
       } catch {
         // Ignore malformed packets.
       }
     };
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      channel = new BroadcastChannel(`accordlive-room-${roomId}`);
+      roomChannelRef.current = channel;
+      setRoomSyncConnected(true);
+
+      channel.onmessage = (event: MessageEvent) => {
+        const msg = event.data as
+          | { type: "snapshot"; snapshot: RoomSnapshot }
+          | { type: "request-sync" }
+          | null;
+        if (!msg || typeof msg !== "object") return;
+        if (msg.type === "snapshot" && msg.snapshot) {
+          applyIncomingSnapshot(msg.snapshot);
+        } else if (msg.type === "request-sync" && latestSnapshotRef.current) {
+          if (
+            activeDeviceSide === "BOTH" ||
+            latestSnapshotRef.current.utterances.length > 0 ||
+            latestSnapshotRef.current.terms.length > 0
+          ) {
+            channel?.postMessage({
+              type: "snapshot",
+              snapshot: latestSnapshotRef.current,
+            });
+          }
+        }
+      };
+
+      if (activeDeviceSide !== "BOTH") {
+        channel.postMessage({ type: "request-sync" });
+      }
+    }
+
     return () => {
       es.close();
+      channel?.close();
+      if (roomChannelRef.current === channel) {
+        roomChannelRef.current = null;
+      }
       setRoomSyncConnected(false);
     };
-  }, [roomId, activeDeviceSide]);
+  }, [roomId, activeDeviceSide, applyIncomingSnapshot]);
 
   const broadcastRoomState = useCallback(
     async (override?: Partial<RoomSnapshot>) => {
@@ -345,6 +446,12 @@ export default function AccordStage() {
         locked: override?.locked ?? false,
         updatedAt: new Date().toISOString(),
       };
+      latestSnapshotRef.current = snapshot;
+      try {
+        roomChannelRef.current?.postMessage({ type: "snapshot", snapshot });
+      } catch {
+        // Ignore closed channel.
+      }
       try {
         await fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
           method: "POST",
@@ -372,6 +479,15 @@ export default function AccordStage() {
       protectedAmount,
     ],
   );
+
+  const handleRotateRoomId = useCallback(() => {
+    const nextRoom = makeRoomId();
+    setRoomId(nextRoom);
+    setActiveDeviceSide("BOTH");
+    if (typeof window !== "undefined" && window.location.search) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
 
   const ensureApiKeyAvailable = useCallback((): boolean => {
     if (serverKeyConfigured !== false || customApiKey.trim().length >= 16) return true;
@@ -972,6 +1088,19 @@ export default function AccordStage() {
       setPartyARole("Exporter / Origin");
       setPartyBRole("Overseas Buyer");
       setReferenceDocument(null);
+      void broadcastRoomState({
+        scenarioId: "custom",
+        title: "Untitled Bilateral Accord",
+        partyAName: "Party A",
+        partyBName: "Party B",
+        referenceDocument: null,
+        utterances: [],
+        terms: [],
+        audit: null,
+        exposure: null,
+        peakRisk: 0,
+        protectedAmount: 0,
+      });
       return;
     }
 
@@ -985,6 +1114,21 @@ export default function AccordStage() {
     setPartyALang(sc.partyALang);
     setPartyBLang(sc.partyBLang);
     setReferenceDocument(sc.referenceDocument);
+    void broadcastRoomState({
+      scenarioId: sc.id,
+      title: sc.title,
+      partyAName: sc.partyAName,
+      partyBName: sc.partyBName,
+      partyALang: sc.partyALang,
+      partyBLang: sc.partyBLang,
+      referenceDocument: sc.referenceDocument,
+      utterances: [],
+      terms: [],
+      audit: null,
+      exposure: null,
+      peakRisk: 0,
+      protectedAmount: 0,
+    });
   };
 
   useEffect(() => {
@@ -2182,6 +2326,7 @@ export default function AccordStage() {
         open={inviteOpen}
         roomId={roomId}
         connected={roomSyncConnected}
+        onNewRoom={handleRotateRoomId}
         onClose={() => setInviteOpen(false)}
       />
 

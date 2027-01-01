@@ -1045,7 +1045,7 @@ export default function AccordStage() {
   const activeLotImage = activeScenario ? activeScenario.imageUrl : customProductImage;
 
   return (
-    <div className="paper-grain flex min-h-screen flex-col text-[var(--ink)]">
+    <div className="paper-grain flex min-h-screen flex-col overflow-x-hidden text-[var(--ink)]">
       {/* =====================================================================
           ZONE 1: DARK CHARCOAL TEAK GALLERY & BRAUN ACOUSTIC STAGE
           High-contrast dark stage inspired by craft audio/gallery studios
@@ -1628,7 +1628,7 @@ export default function AccordStage() {
         }`}
       >
         {/* HERO LEFT/CENTER — THE LIVING BILINGUAL ACCORD SHEET */}
-        <section className="flex flex-col border-b border-[var(--rule-strong)] bg-[var(--paper-sheet)] px-5 py-6 sm:px-9 lg:border-b-0 lg:border-r">
+        <section className="flex min-w-0 flex-col border-b border-[var(--rule-strong)] bg-[var(--paper-sheet)] px-5 py-6 sm:px-9 lg:border-b-0 lg:border-r">
           {/* Document Masthead with Active Craft Lot Visual Anchor */}
           <div className="flex flex-col gap-3 border-b border-[var(--rule-strong)] pb-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <div className="flex min-w-0 flex-1 items-center gap-3.5 sm:gap-4">
@@ -1690,14 +1690,15 @@ export default function AccordStage() {
                     ? `${activeScenario.lotCode} · ${activeScenario.origin}`
                     : `02 / Living Bilateral Accord · ${langLabel(partyALang)} / ${langLabel(partyBLang)}`}
                 </p>
-                <div className="mt-0.5 flex items-center gap-2">
+                <div className="mt-0.5 flex min-w-0 items-center gap-2">
                   <input
+                    size={1}
                     aria-label="Deal title"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     onBlur={() => void broadcastRoomState({ title })}
                     placeholder="Enter Bilateral Deal Title…"
-                    className="editable-field min-w-0 w-full px-1 py-0.5 font-serif text-xl font-normal tracking-[-0.02em] text-[var(--ink)] sm:text-[26px]"
+                    className="editable-field min-w-0 flex-1 px-1 py-0.5 font-serif text-xl font-normal tracking-[-0.02em] text-[var(--ink)] sm:text-[26px]"
                   />
                   <Pencil className="h-3.5 w-3.5 shrink-0 text-[var(--ink-faint)]" strokeWidth={1.75} />
                 </div>
@@ -2032,7 +2033,7 @@ export default function AccordStage() {
         </section>
 
         {/* RIGHT MARGIN — CHRONOLOGICAL SPOKEN MARGINALIA */}
-        <aside className="flex flex-col px-5 py-7 sm:px-8">
+        <aside className="flex min-w-0 flex-col px-5 py-7 sm:px-8">
           <div className="flex items-baseline justify-between border-b border-[var(--rule-strong)] pb-3">
             <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--ink)]">
               Spoken Record

@@ -2,52 +2,76 @@
 
 **Speak your language. Hear their voice. Catch every hidden ambiguity and contract contradiction before you shake on it.**
 
-- **Live Web App:** [https://accord-live.vercel.app](https://accord-live.vercel.app/)
-- **Event:** Google DeepMind × Cerebral Valley — *Build the Future with the Gemini API Hackathon* (Dec 31, 2026 – Jan 10, 2027)
+- **Live Demo:** [https://accord-live.vercel.app](https://accord-live.vercel.app/)
+- **Hackathon:** Google DeepMind × Cerebral Valley — *Build the Future with the Gemini API* (Dec 31, 2026 – Jan 10, 2027)
+
+![AccordLive Craft Export Gallery and Braun Acoustic Console](docs/screenshots/01-craft-gallery-stage.png)
 
 ---
 
-## Problem Solved
+## The Problem
 
 Millions of cross-border craft exporters, independent studios, freelancers, and local workshops negotiate high-stakes commercial orders across languages every day. Standard translation tools fail in real commercial negotiations because they flatten legally binding nuances:
 
 - Turning *"siap kirim 2 minggu (FOB Semarang)"* into *"delivered to Los Angeles in 2 weeks"*.
-- Letting a buyer verbally assume *"air freight, 10% Japan import tax, and free post-carving motif tweaks are included"* while the written Export Spec explicitly excludes them.
-- Leaving custom-order deposit forfeiture, EU VAT, or revision limits unspoken until timber is already cut and money is lost.
+- Letting a buyer verbally assume *"express air freight, 10% Japan import consumption tax, and free post-carving motif tweaks are included"* while the written Export Spec explicitly excludes them.
+- Leaving custom-millwork deposit forfeiture, EU VAT, or revision caps unspoken until kiln-dried timber is already cut and margin is wiped out.
 
 ## Who It Helps
 
-- **Indonesian & global SME craft exporters and workshops** (e.g., Jepara teak workshops and Ubud heritage carvers negotiating wholesale orders with buyers in Los Angeles, Tokyo, and Paris)
+- **SME craft exporters & workshops** (e.g., Jepara solid-teak workshops and Ubud heritage carvers negotiating wholesale orders with buyers in Los Angeles, Tokyo, and Paris)
 - **Cross-border design studios, freelancers, and engineering agencies**
-- **Property hosts, merchants, and international buyers** who need real-time spoken translation tied directly to binding written terms
+- **Property hosts, merchants, and international buyers** who need live spoken translation bound directly to written commercial clauses
 
 ---
 
-## How It Works — 5-Model Gemini Pipeline
+## Core Technical Breakthroughs
 
-AccordLive orchestrates **five specialized current Gemini models** inside a Hybrid *Gallery-to-Table* negotiation studio (high-contrast charcoal craft stage paired with an archival cotton-paper living bilateral contract sheet):
+1. **Zero-Arbitrary-Guess Calibrated Risk (`gemini-decision-2`, 0 Output Tokens, ~200 ms):**
+   Instead of asking a generative text LLM to guess an arbitrary risk percentage, AccordLive calls the Gemini **Decisions API** (`v1beta`) to score **7 independent criteria** (`5` calibrated `noul` probabilities + `1` `primary_hazard` choice + `1` `deal_readiness` rubric) in a single ~200 ms pass.
+2. **9× Faster Non-Blocking Two-Phase Turn Pipeline (>45s Timeout → ~4.8s Live):**
+   Early prototypes blocking on reasoning tokens + Google Search + TTS hit >45s timeouts on complex bilingual turns with attached contracts. AccordLive splits execution into a **~2–5s core path** (`gemini-3.5-flash-lite` with `thinking_level: "minimal"` → `gemini-decision-2`) plus a non-blocking background **`POST /api/accord/enrich`** stream for USD landed-cost exposure grounding and `gemini-3.8-flash-lite-tts` playback.
+3. **Multimodal Spoken-vs-Document Contradiction Proof (`§Section` Diffing):**
+   Uploaded PDFs, contract photos, or preset Pro-Forma quotes are indexed by `gemini-helium` into numbered binding clauses (`§1–§8`). Every spoken turn is cross-checked in real time; contradictions trigger a source-cited vermilion redline showing exact `Written Document (§Section)` vs. `Spoken Claim` side by side.
+4. **Tamper-Evident Bilateral Addendum (`Web Crypto SHA-256`):**
+   Resolved accords seal into a perforated workshop export ticket with a client-computed `SHA-256` digest, peak-to-residual Drift Risk audit, cumulative `$ PROTECTED ✓` total, Markdown/Print PDF export, and optional Google Sign-In archival to Firestore.
 
-```text
-[Live Mic 16kHz PCM] ───► gemini-4-live-translate (BidiGenerateContent + Ephemeral Token)
-                             ├─ Real-time voice-replicated audio (24kHz PCM)
-                             └─ Live input + output transcripts
-                                         │
-[PDF / Photo / Quote] ──► gemini-helium (Multimodal Document Indexing)
-                             └─ Extracts numbered clauses (§1–§8) + declared deal value
-                                         │
-           ┌─────────────────────────────┼─────────────────────────────┐
-           ▼                             ▼                             ▼
-  STAGE 1 · ~1.5–4.5s           STAGE 2 · ~0.2s              ASYNC ENRICHMENT (Non-Blocking)
-  gemini-3.5-flash-lite         gemini-decision-2            POST /api/accord/enrich
-  (thinking_level: "minimal")   (Decisions API, 0 out tok)   ├─ gemini-helium + Google Search
-  • Bilingual clause compiler   • 5 calibrated noul signals  │  (with fast Flash-Lite fallback)
-  • Spoken-vs-Document diff     • 1 primary_hazard choice    │  → USD $ AT RISK breakdown
-    citing exact § section      • 1 deal_readiness score     └─ gemini-3.8-flash-lite-tts
-  • Diplomatic counter-offers   • Weighted Drift Risk %         → Translated turn voice audio
-           └─────────────────────────────┼─────────────────────────────┘
-                                         ▼
-           [Living Bilingual Accord Table + Vermilion Redline Intercept]
-           Resolve or voice counter-offer ─► Re-verify Drift Risk drop ─► Seal SHA-256 Ticket
+---
+
+## System Architecture
+
+```mermaid
+flowchart TB
+    subgraph INPUT["Live Multimodal Inputs"]
+        MIC["Live Mic 16kHz PCM<br/>(AudioWorklet)"]
+        DOC["Uploaded PDF / Photo / TXT<br/>(Pro-Forma Quote or Spec)"]
+    end
+
+    MIC -->|"Ephemeral Token"| LIVE["gemini-4-live-translate<br/>BidiGenerateContent (24kHz Voice)"]
+    DOC -->|"POST /api/accord/ingest-document"| INGEST["gemini-helium<br/>Multimodal Clause Indexer (§1–§8)"]
+
+    LIVE -->|"Transcript + Turn"| S1
+    INGEST -->|"Indexed Reference Clauses"| S1
+
+    subgraph CORE["Fast Core Turn Pipeline (~2–5s · POST /api/accord/process-turn)"]
+        S1["Stage 1: Bilingual Clause Compiler<br/>gemini-3.5-flash-lite (minimal thinking)<br/>Extracts clauses & §Section diffs"]
+        S2["Stage 2: Calibrated Misunderstanding Guard<br/>gemini-decision-2 (Decisions API · 0 out tok · ~200ms)<br/>5 noul signals + primary_hazard + deal_readiness"]
+        S1 --> S2
+    end
+
+    subgraph ASYNC["Non-Blocking Enrichment (POST /api/accord/enrich)"]
+        EXP["USD Landed-Cost Exposure<br/>gemini-helium + Google Search<br/>(Flash-Lite fast fallback)"]
+        TTS["Translated Voice Playback<br/>gemini-3.8-flash-lite-tts (WAV)"]
+    end
+
+    S2 -->|"Instant UI Render"| TABLE["Living Bilingual Accord Table<br/>+ Vermilion Dispute Guard Redline"]
+    S2 -.->|"Background fetch"| EXP
+    S2 -.->|"Background fetch"| TTS
+    EXP -.->|"$ AT RISK"| TABLE
+    TTS -.->|"Audio Playback"| TABLE
+
+    TABLE -->|"Resolve / Diplomatic Counter-Offer"| RESOLVE["POST /api/accord/resolve<br/>Lock Both Languages & Re-Audit Drift Risk"]
+    RESOLVE --> SEAL["Verified SHA-256 Export Ticket<br/>Markdown / PDF / Firestore Archive"]
 ```
 
 ### Gemini Model Allocation
@@ -55,44 +79,58 @@ AccordLive orchestrates **five specialized current Gemini models** inside a Hybr
 | Model | API Surface | Role in AccordLive |
 | --- | --- | --- |
 | `gemini-4-live-translate` | `BidiGenerateContent` (`v1beta` ephemeral tokens) | Real-time voice-replicated spoken translation (`ID ⇄ EN / JA / FR / ES / ZH / AR / DE / KO`) |
-| `gemini-3.5-flash-lite` | Interactions API (`thinking_level: "minimal"`) | Sub-5s bilingual clause compiler, Spoken-vs-Document contradiction detection, & diplomatic counter-offer drafting |
-| `gemini-decision-2` | Decisions API (`v1beta`, `0` output tokens) | ~200ms calibrated probability scoring across 7 commercial dispute criteria |
-| `gemini-helium` | Interactions API + `google_search` tool | Multimodal PDF/photo quote ingestion & live landed-cost/freight financial exposure grounding |
-| `gemini-3.8-flash-lite-tts` | Interactions API (`audio/wav`) | Natural translated playback for sample turns, typed turns, and diplomatic counter-offers |
+| `gemini-3.5-flash-lite` | Interactions API (`thinking_level: "minimal"`) | Sub-5s bilingual clause compiler, Spoken-vs-Document `§Section` diffing, & 3-stance counter-offer drafting |
+| `gemini-decision-2` | Decisions API (`v1beta`, `0` output tokens) | ~200 ms calibrated probability scoring across 7 commercial dispute criteria |
+| `gemini-helium` | Interactions API + `google_search` tool | Multimodal PDF/photo quote ingestion & live USD landed-cost financial exposure grounding |
+| `gemini-3.8-flash-lite-tts` | Interactions API (`audio/wav`) | Natural translated audio playback for sample turns, typed turns, and diplomatic counter-offers |
+
+---
+
+## Example Walkthrough — `LOT #JPR-2719` (Jepara → Tokyo)
+
+1. **Setup:** Select `LOT #JPR-2719` (*Jepara Carved Relief Panels Export*, **Hendra Kusuma** in Indonesian ↔ **Kenji Takahashi** in Japanese). The pre-attached `Export-Spec-JPR-TKY-19.pdf` declares **USD 11,400**, **FOB Semarang ocean LCL freight** (`Spec §3`, excluding air freight & 10% Japan import tax), and **1 pre-carving chalk sketch** (`Spec §2`, post-carving tweaks billed at USD 320/panel).
+2. **Turn 1 & Turn 2 Clash:** Hendra quotes USD 11,400 + SVLK legality in Indonesian. Kenji replies in Japanese assuming express air freight, 10% Japanese consumption tax included, and free post-carving bird-motif adjustments.
+3. **Instant Vermilion Redline Intercept & `$ AT RISK`:** AccordLive compiles both languages in **4.8s**, flags **`Spec §3`** and **`Spec §2`** with verbatim written-vs-spoken proof, raises calibrated **Drift Risk to 98%**, and prices **`$3,820 AT RISK` (33.5% of the $11,400 order)**.
+
+![AccordLive Spoken-vs-Document Redline Intercept and Financial Exposure](docs/screenshots/02-redline-dispute-guard.png)
+
+4. **Diplomatic Counter-Offer, Clause Lock & `SHA-256` Seal:** Either side selects a binding bilingual resolution (or generates a face-saving voiced reply via *Protect Margin*, *Split 50/50*, or *Inclusive Upgrade*), locks all clauses in Indonesian and Japanese, converts `$3,820 AT RISK` into **`$3,820 PROTECTED ✓`**, and seals a tamper-evident **SHA-256** export ticket.
+
+![AccordLive Verified SHA-256 Bilingual Export Seal Ticket](docs/screenshots/03-sha256-export-ticket.png)
 
 ---
 
 ## How Calibrated `Drift Risk` Is Measured
 
-Instead of asking a text LLM to guess an arbitrary risk score, AccordLive calls **`gemini-decision-2`** via the **Decisions API** (`0` output tokens) on the full negotiation state (attached Reference Document + bilingual transcript + current `proposed` / `disputed` / `locked` clauses) to evaluate **7 independent criteria in one pass**:
+On every turn and every clause lock, `gemini-decision-2` audits the attached Reference Document, bilingual transcript, and authoritative `LOCKED` / `RESOLVED` clause state across **7 criteria**:
 
-1. **5 Calibrated Probability Signals (`type: "noul"`, range `[0, 1]`):**
-   - `semantic_drift` — *Translation / Obligation Drift* (meaning gap between what one side committed to and what the other assumes)
-   - `document_contradiction` — *Spoken vs. Document Conflict* (spoken claim contradicts a written `§` clause)
-   - `delivery_incoterm_risk` — *Delivery & Liability Ambiguity* (FOB/CIF/DDP, customs, dispatch vs. arrival)
-   - `payment_refund_risk` — *Payment, Currency & Refund Trap* (deposit forfeiture, FX risk, cancellation terms)
-   - `hidden_cost_scope_trap` — *Unspoken Cost / Scope / IP Trap* (revision caps, import VAT/tax, extra charges)
-2. **1 Urgent Hazard Classifier (`type: "choice"`):** `primary_hazard` (`document_conflict`, `delivery_logistics`, `payment_deposit`, `scope_ip_extras`, or `none_clear`).
-3. **1 Deal Readiness Rubric (`type: "score"`, `0`–`4`):** `deal_readiness` measuring how safe it is for both sides to lock the accord right now.
+- **5 Calibrated Probability Signals (`type: "noul"`, range `[0, 1]`):**
+  1. `semantic_drift` — *Translation / Obligation Drift*
+  2. `document_contradiction` — *Spoken vs. Document Conflict*
+  3. `delivery_incoterm_risk` — *Delivery & Liability Ambiguity*
+  4. `payment_refund_risk` — *Payment, Currency & Refund Trap*
+  5. `hidden_cost_scope_trap` — *Unspoken Cost / Scope / IP Trap*
+- **1 Urgent Hazard Classifier (`type: "choice"`):** `primary_hazard` (`document_conflict`, `delivery_logistics`, `payment_deposit`, `scope_ip_extras`, `none_clear`).
+- **1 Deal Readiness Rubric (`type: "score"`, `0`–`4`):** `deal_readiness`.
 
-The headline **Drift Risk %** combines these calibrated outputs as:
+The headline **Drift Risk %** is computed directly from those calibrated outputs (clamped to `[2%, 99%]`):
 
-```text
-Drift Risk = 0.55 × max(P_signals) + 0.25 × avg(top_2_P_signals) + 0.20 × (1 − deal_readiness / 4)
-```
-
-Whenever either side resolves a redline or locks a counter-offer (`POST /api/accord/resolve`), `gemini-decision-2` immediately re-audits the updated `LOCKED` clauses—proving the calibrated risk drop (e.g., `98% → <15%`) and converting `$ AT RISK` into `$ PROTECTED ✓`.
+$$\text{Drift Risk} = 0.55 \times P_{\max} + 0.25 \times \overline{P}_{\text{top 2}} + 0.20 \times \left(1 - \frac{\text{Readiness}}{4}\right)$$
 
 ---
 
-## Key Features
+## API Reference
 
-1. **Indonesian Craft Export Gallery + Blank Bilateral Table:** Start immediately with 3 studio-photographed cross-border dossiers (`LOT #JPR-2704` Jepara → Los Angeles, `LOT #JPR-2719` Jepara → Tokyo, `LOT #UBD-2706` Ubud → Paris) or click **+ New Blank Bilateral Table** and upload your own product photo and PDF/image quote.
-2. **Real-Time Voice-Replicated Translation (`gemini-4-live-translate`):** Browser `AudioWorklet` captures 16 kHz mono PCM and streams via short-lived server-minted tokens (`POST /api/translate/token`), playing back 24 kHz translated audio preserving the speaker's voice.
-3. **Multimodal Spoken-vs-Document Contradiction Guard:** Every spoken turn is cross-checked against the attached quote or spec; conflicts trigger a source-cited vermilion redline showing exact `Written Document (§Section)` vs. `Spoken Claim`.
-4. **Non-Blocking Financial Exposure & Voice Enrichment (`POST /api/accord/enrich`):** Core clauses and calibrated Drift Risk render in ~2–5 seconds while USD landed-cost exposure (`$ AT RISK`) and translated TTS audio stream in smoothly without blocking the negotiation.
-5. **Diplomatic Counter-Offer Voice Co-Pilot:** Inside any redline intercept, select *Protect Margin*, *Split Cost 50/50*, or *Inclusive Upgrade* to generate a culturally fluent reply in the buyer's language, play it aloud, and lock the updated bilingual clause in one click.
-6. **Tamper-Evident Perforated Workshop Ticket (`SHA-256`):** Export a printable bilateral addendum (Markdown or Print/PDF) sealed with a Web Crypto `SHA-256` digest, peak-to-residual risk reduction, and `$ PROTECTED` summary—plus optional Google Sign-In archival to Firestore.
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `/api/translate/token` | `POST` | Mints short-lived ephemeral `BidiGenerateContent` auth token for `gemini-4-live-translate` |
+| `/api/accord/ingest-document` | `POST` | Indexes uploaded PDF, image, or TXT commercial documents via `gemini-helium` |
+| `/api/accord/process-turn` | `POST` | Fast turn compilation (`gemini-3.5-flash-lite`) + calibrated 7-criteria audit (`gemini-decision-2`) |
+| `/api/accord/enrich` | `POST` | Non-blocking USD landed-cost exposure calculation + translated `audio/wav` TTS synthesis |
+| `/api/accord/counter-offer` | `POST` | Generates culturally fluent 3-stance diplomatic counter-offers + voiced playback |
+| `/api/accord/resolve` | `POST` | Locks resolved bilingual clauses and re-audits residual Drift Risk & exposure |
+| `/api/rooms/[roomId]` | `GET` / `POST` | Zero-login two-device Server-Sent Events (SSE) live negotiation table sync |
+| `/api/health` | `GET` | Runtime readiness & active 5-model configuration status |
 
 ---
 
@@ -101,11 +139,20 @@ Whenever either side resolves a redline or locks a counter-offer (`POST /api/acc
 ```bash
 npm install
 cp .env.example .env.local
-# Set GEMINI_API_KEY in .env.local (Google AI Studio Free Tier supports all 5 models)
+# Add GEMINI_API_KEY in .env.local (Google AI Studio Free Tier supports all 5 models)
 npm run dev
 ```
 
 Open `http://localhost:8080`.
+
+### Environment Variables
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | Yes (server) | Google AI Studio Gemini API key (visitors can also supply their own key via UI header if unset) |
+| `RATE_LIMIT_PER_MINUTE` | No | Per-IP minute limit protecting shared demo key (default `18`) |
+| `RATE_LIMIT_PER_DAY` | No | Per-IP daily limit protecting shared demo key (default `120`) |
+| `RATE_LIMIT_GLOBAL_PER_DAY` | No | Global daily cap protecting shared demo key (default `1000`) |
 
 ### Production Build & Typecheck
 
@@ -117,29 +164,26 @@ npm start
 
 ---
 
-## Architecture Overview
+## Security & Public Demo Safeguards
+
+- **Zero Client Key Exposure:** `GEMINI_API_KEY` stays strictly server-side; live browser audio connects via single-use, 20-minute constrained ephemeral tokens from `/api/translate/token`.
+- **Abuse & Quota Protection:** `src/lib/rate-limit.ts` enforces per-IP minute/daily caps and a global daily cap on shared-key traffic, while allowing Bring-Your-Own-Key (`x-gemini-api-key`) requests to bypass shared quotas.
+- **Scoped Firestore Archival:** Optional Google Sign-In archival enforces strict per-user `request.auth.uid == resource.data.userId` ownership rules in `firestore.rules`.
+
+---
+
+## Repository Structure
 
 ```text
+docs/screenshots/                      Live 1440px UI screenshots used in documentation
 public/
   audio-capture-worklet.js             16kHz PCM AudioWorklet resampler + RMS meter
   crafts/                              Original studio photography for Indonesian craft export lots
-    jepara-dining-chairs.jpg           LOT #JPR-2704 (Jepara → Los Angeles)
-    jepara-teak-relief.jpg             LOT #JPR-2719 (Jepara → Tokyo)
-    ubud-carved-doors.jpg              LOT #UBD-2706 (Ubud → Paris)
 src/
   app/
     page.tsx                           Zero-login entry rendering AccordStage
     layout.tsx                         Editorial typography (Fraunces, Instrument Sans, JetBrains Mono)
-    icon.svg                           Bespoke Braun-inspired acoustic mark
-    api/
-      translate/token/route.ts         Ephemeral auth token minting for gemini-4-live-translate
-      accord/ingest-document/route.ts  Multimodal PDF/image/text commercial clause indexing (gemini-helium)
-      accord/process-turn/route.ts     Fast compiler (gemini-3.5-flash-lite) + calibrated audit (gemini-decision-2)
-      accord/enrich/route.ts           Non-blocking USD financial exposure grounding + TTS audio synthesis
-      accord/counter-offer/route.ts    Diplomatic counter-offer generator (3 stances) + TTS playback
-      accord/resolve/route.ts          Clause lock + runtime Drift Risk & exposure re-verification
-      rooms/[roomId]/route.ts          Two-device SSE room synchronization
-      health/route.ts                  Runtime readiness and active 5-model check
+    api/                               Next.js Route Handlers (translate, accord, rooms, health)
   components/
     AccordStage.tsx                    Hybrid dark craft gallery + archival cotton-paper bilateral table
     AcousticRibbon.tsx                 60 FPS HTML5 Canvas calligraphic oscilloscope

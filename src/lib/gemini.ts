@@ -479,47 +479,47 @@ const DECISION_SIGNALS_META: Record<
   semantic_drift: {
     label: "Translation / Obligation Drift",
     instructions:
-      "Is there a meaningful gap between what one party actually committed to and what the other party reasonably assumes from the translation?",
+      "Is there STILL an UNRESOLVED gap between what one party committed to and what the other party assumes, ignoring any prior misunderstanding already marked LOCKED or RESOLVED?",
     trueDescription:
-      "Phrases like ready-to-ship vs delivered, flexible vs unlimited, or all-inclusive vs excluded create conflicting expectations.",
+      "An active, unresolved phrase (like ready-to-ship vs delivered, flexible vs unlimited, or all-inclusive vs excluded) still creates conflicting expectations.",
     falseDescription:
-      "Both parties share the exact same concrete understanding of the obligation with no hidden semantic gap.",
+      "Both parties share the same concrete understanding, or all earlier translation gaps have been explicitly RESOLVED and LOCKED in both languages.",
   },
   document_contradiction: {
     label: "Spoken vs. Document Conflict",
     instructions:
-      "Does any spoken statement or assumption contradict a written clause in the attached Reference Document?",
+      "Is there STILL an UNRESOLVED conflict between current spoken expectations and the attached Reference Document (ignoring conflicts whose clause is now marked RESOLVED/LOCKED)?",
     trueDescription:
-      "A speaker assumes shipping, customs, IP ownership, revision counts, utilities, or refunds that directly conflict with the written quote or contract.",
+      "An unresolved spoken claim still contradicts shipping, customs, IP ownership, revision counts, utilities, or refunds in the written document.",
     falseDescription:
-      "Spoken statements align with the written Reference Document (or all conflicts are explicitly marked LOCKED/RESOLVED).",
+      "Current terms align with the Reference Document, or every prior spoken-vs-document conflict has been explicitly RESOLVED and LOCKED in both languages.",
   },
   delivery_incoterm_risk: {
     label: "Delivery & Liability Ambiguity",
     instructions:
-      "Is responsibility for shipping, customs duties, handoff location, or delivery timing still ambiguous or disputed?",
+      "Is responsibility for shipping, customs duties, handoff location, or delivery timing STILL unresolved or disputed right now?",
     trueDescription:
-      "Missing Incoterms, unclear who pays freight/customs, or confusion between dispatch date and arrival date.",
+      "Missing Incoterms, unclear who pays freight/customs, or unresolved confusion between dispatch date and arrival date.",
     falseDescription:
-      "Delivery handoff, shipping/customs payer, and timing are explicitly agreed or not applicable to this deal.",
+      "Delivery handoff, shipping/customs payer, and timing are explicitly RESOLVED/LOCKED in both languages or not applicable to this deal.",
   },
   payment_refund_risk: {
     label: "Payment, Currency & Refund Trap",
     instructions:
-      "Are deposit refundability, payment triggers, currency exchange risk, or cancellation penalties underspecified or contested?",
+      "Are deposit refundability, payment triggers, currency exchange risk, or cancellation penalties STILL unresolved or contested right now?",
     trueDescription:
-      "Deposit terms, currency conversion, payment schedule, or refund rules are left vague or conflicting.",
+      "Deposit terms, currency conversion, payment schedule, or refund rules remain vague or actively disputed.",
     falseDescription:
-      "Currency, payment milestones, and deposit/cancellation rules are explicitly confirmed by both parties.",
+      "Currency, payment milestones, and deposit/cancellation rules are explicitly confirmed, RESOLVED/LOCKED, or not contested in this deal.",
   },
   hidden_cost_scope_trap: {
     label: "Unspoken Cost / Scope / IP Trap",
     instructions:
-      "Are critical scope limits, intellectual property transfer conditions, utilities, taxes, or revision caps left unspoken or disputed?",
+      "Are critical scope limits, intellectual property transfer conditions, utilities, taxes, or revision caps STILL unresolved or disputed right now?",
     trueDescription:
-      "Material extras (taxes, utilities, extra rounds, source file IP ownership) are unstated or mismatched.",
+      "Material extras (taxes, utilities, extra revision rounds, source file IP ownership) remain unstated or actively mismatched.",
     falseDescription:
-      "All material scope boundaries, extra costs, and ownership rights are explicitly settled.",
+      "All material scope boundaries, extra costs, and revision/tax rules are explicitly settled and RESOLVED/LOCKED in both languages.",
   },
 };
 
@@ -554,10 +554,17 @@ export async function auditNegotiationDecisions(params: {
     )
     .join("\n");
 
+  const unresolvedCount = params.terms.filter(
+    (t) => t.status === "disputed" && !t.guard?.resolvedOptionId,
+  ).length;
+  const resolvedTerms = params.terms.filter(
+    (t) => Boolean(t.guard?.resolvedOptionId) || t.status === "locked",
+  );
+
   const termsBlock = params.terms
     .map((t) => {
       const guardState = t.guard?.resolvedOptionId
-        ? `RESOLVED(${t.guard.resolvedOptionId})`
+        ? `RESOLVED_AND_LOCKED(${t.guard.resolvedOptionId})`
         : t.status === "disputed"
           ? "UNRESOLVED_DISPUTE"
           : t.status.toUpperCase();
@@ -565,15 +572,29 @@ export async function auditNegotiationDecisions(params: {
     })
     .join("\n");
 
+  const resolutionUpdateBlock =
+    resolvedTerms.length > 0
+      ? [
+          "",
+          `LATEST BILATERAL RESOLUTION ACTIONS (AUTHORITATIVE — these supersede earlier conflicting spoken statements; ${unresolvedCount} unresolved dispute(s) remaining):`,
+          ...resolvedTerms.map(
+            (t) =>
+              `- BOTH PARTIES EXPLICITLY CONFIRMED & LOCKED [${t.titleB}]: "${t.valueB}" (${params.partyALang}: "${t.valueA}")`,
+          ),
+        ].join("\n")
+      : "";
+
   const sharedInput = [
-    "Cross-language commercial negotiation state to audit for hidden misunderstanding and spoken-vs-document contradiction risk:",
+    "Audit the CURRENT commercial negotiation state for remaining UNRESOLVED misunderstanding or spoken-vs-document risk.",
+    "IMPORTANT: Any clause marked RESOLVED_AND_LOCKED has been explicitly signed off in both languages by both parties and supersedes earlier spoken disagreements.",
     "",
     docSummary,
-    "Spoken turns:",
+    "Historical spoken turns:",
     transcriptBlock || "(No spoken turns yet)",
     "",
-    "Current bilingual accord terms (terms marked LOCKED or RESOLVED have been explicitly confirmed in both languages by both parties):",
+    "Current bilingual accord terms:",
     termsBlock || "(No terms extracted yet)",
+    resolutionUpdateBlock,
   ].join("\n");
 
   const questions: Record<string, Record<string, unknown>> = {};
@@ -590,25 +611,25 @@ export async function auditNegotiationDecisions(params: {
 
   questions.primary_hazard = {
     type: "choice",
-    instructions: "Which commercial dispute risk is the single most urgent to clarify right now?",
+    instructions: "Which UNRESOLVED commercial dispute risk is the single most urgent to clarify right now?",
     criteria: {
-      none_clear: "All material terms are explicitly locked and unambiguous; no urgent dispute risk remains.",
-      document_conflict: "Spoken expectation directly contradicts a clause in the attached commercial document.",
-      delivery_logistics: "Shipping, customs duties, Incoterms, or dispatch-vs-arrival confusion.",
-      payment_deposit: "Currency, deposit refundability, payment timing, or cancellation terms.",
-      scope_ip_extras: "Scope boundaries, revision limits, IP transfer timing, or unspoken utility/extra costs.",
+      none_clear: "All material terms and prior disputes are explicitly RESOLVED_AND_LOCKED in both languages; no urgent dispute risk remains.",
+      document_conflict: "An unresolved spoken expectation still directly contradicts a clause in the attached commercial document.",
+      delivery_logistics: "Unresolved shipping, customs duties, Incoterms, or dispatch-vs-arrival confusion.",
+      payment_deposit: "Unresolved currency, deposit refundability, payment timing, or cancellation terms.",
+      scope_ip_extras: "Unresolved scope boundaries, revision limits, IP transfer timing, or unspoken utility/extra costs.",
     },
   };
 
   questions.deal_readiness = {
     type: "score",
-    instructions: "How safe is it for both parties to sign and lock this cross-language accord right now without future dispute?",
+    instructions: "Based on the CURRENT accord terms (where RESOLVED_AND_LOCKED clauses supersede earlier spoken conflicts), how safe is it for both parties to sign right now?",
     criteria: [
-      "Critical dispute risk: major unspoken contradiction or spoken-vs-document conflict will almost certainly cause a costly dispute.",
-      "High ambiguity: at least one core obligation (delivery, payment, or scope) is interpreted differently by each side.",
+      "Critical dispute risk: major unresolved contradiction or spoken-vs-document conflict will almost certainly cause a costly dispute.",
+      "High ambiguity: at least one core obligation (delivery, payment, or scope) remains unresolved and interpreted differently by each side.",
       "Moderate risk: basic numbers align, but key conditions (refunds, duties, or limits) still need explicit confirmation.",
-      "Mostly clear: main obligations align with only minor clarifications helpful.",
-      "Verified safe: all material obligations, written clauses, and edge cases are explicitly aligned in both languages.",
+      "Mostly clear: main obligations and prior disputes are resolved and locked, with only minor clarifications optional.",
+      "Verified safe: all material obligations, written clauses, and prior conflicts are explicitly RESOLVED_AND_LOCKED in both languages.",
     ],
   };
 

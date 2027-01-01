@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import LanguageFlag from "./LanguageFlag";
 import type {
   BilingualTerm,
   CounterOfferDraft,
@@ -11,8 +12,11 @@ import type {
 interface DisputeGuardCardProps {
   term: BilingualTerm;
   clauseIndex: number;
+  partyALangCode: string;
+  partyBLangCode: string;
   partyALangLabel: string;
   partyBLangLabel: string;
+  highlighted?: boolean;
   exposure: FinancialExposure | null;
   resolvingOptionId: string | null;
   counterDraft: CounterOfferDraft | null;
@@ -61,8 +65,11 @@ function formatMoney(amount: number, currency = "USD"): string {
 export default function DisputeGuardCard({
   term,
   clauseIndex,
+  partyALangCode,
+  partyBLangCode,
   partyALangLabel,
   partyBLangLabel,
+  highlighted = false,
   exposure,
   resolvingOptionId,
   counterDraft,
@@ -87,11 +94,12 @@ export default function DisputeGuardCard({
 
   return (
     <article
-      className={`clause-enter border-b border-[var(--rule)] py-6 transition-colors ${
+      id={`clause-${term.id}`}
+      className={`clause-enter scroll-mt-6 border-b border-[var(--rule)] py-6 transition-colors ${
         isResolved
           ? "bg-[var(--paper-verified)]/60 px-4"
           : "border-l-2 border-l-[var(--vermilion)] bg-[var(--paper-redline)] pl-5 pr-4"
-      }`}
+      } ${highlighted ? "clause-flash" : ""}`}
     >
       {/* Redline stamp header */}
       <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -172,6 +180,7 @@ export default function DisputeGuardCard({
             <button
               type="button"
               onClick={() => setBreakdownOpen((v) => !v)}
+              aria-expanded={breakdownOpen}
               className="btn-tactile px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em]"
             >
               {breakdownOpen
@@ -189,40 +198,47 @@ export default function DisputeGuardCard({
             )}
           </p>
 
-          {breakdownOpen && exposure.breakdown.length > 0 && (
-            <div className="mt-3 border-t border-[var(--rule)] pt-2.5">
-              <div className="divide-y divide-[var(--rule)]">
-                {exposure.breakdown.map((item, idx) => (
-                  <div
-                    key={`${item.label}-${idx}`}
-                    className="flex items-baseline justify-between gap-4 py-1.5 text-xs"
-                  >
-                    <div>
-                      <span className="font-medium text-[var(--ink)]">{item.label}</span>
-                      <span className="ml-2 text-[var(--ink-muted)]">{item.rationale}</span>
-                    </div>
-                    <span className="shrink-0 font-mono text-xs font-medium text-[var(--vermilion)] tabular">
-                      {formatMoney(item.estimatedAmount, exposure.currency)}
-                    </span>
+          {exposure.breakdown.length > 0 && (
+            <div
+              className="accord-reveal"
+              data-open={breakdownOpen ? "true" : "false"}
+            >
+              <div>
+                <div className="mt-3 border-t border-[var(--rule)] pt-2.5">
+                  <div className="divide-y divide-[var(--rule)]">
+                    {exposure.breakdown.map((item, idx) => (
+                      <div
+                        key={`${item.label}-${idx}`}
+                        className="flex items-baseline justify-between gap-4 py-1.5 text-xs"
+                      >
+                        <div>
+                          <span className="font-medium text-[var(--ink)]">{item.label}</span>
+                          <span className="ml-2 text-[var(--ink-muted)]">{item.rationale}</span>
+                        </div>
+                        <span className="shrink-0 font-mono text-xs font-medium text-[var(--vermilion)] tabular">
+                          {formatMoney(item.estimatedAmount, exposure.currency)}
+                        </span>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-              {exposure.sources.length > 0 && (
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--rule)] pt-2 font-mono text-[10px] text-[var(--ink-faint)]">
-                  <span className="uppercase tracking-[0.12em]">Sources:</span>
-                  {exposure.sources.map((src, idx) => (
-                    <a
-                      key={`${src.url}-${idx}`}
-                      href={src.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline decoration-[var(--rule-strong)] underline-offset-2 hover:text-[var(--ink)]"
-                    >
-                      {src.title} ↗
-                    </a>
-                  ))}
+                  {exposure.sources.length > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--rule)] pt-2 font-mono text-[10px] text-[var(--ink-faint)]">
+                      <span className="uppercase tracking-[0.12em]">Sources:</span>
+                      {exposure.sources.map((src, idx) => (
+                        <a
+                          key={`${src.url}-${idx}`}
+                          href={src.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline decoration-[var(--rule-strong)] underline-offset-2 hover:text-[var(--ink)]"
+                        >
+                          {src.title} ↗
+                        </a>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
           )}
         </div>
@@ -231,8 +247,11 @@ export default function DisputeGuardCard({
       {/* Bilingual Drift Explanation */}
       <div className="mt-4 grid gap-6 sm:grid-cols-2">
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
-            {partyALangLabel} · {term.category}
+          <p className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
+            <LanguageFlag code={partyALangCode} className="h-[10px] w-[14px]" />
+            <span>
+              {partyALangLabel} · {term.category}
+            </span>
           </p>
           <h3 className="mt-1 font-serif text-lg font-medium leading-snug text-[var(--ink)]">
             {guard.headlineA}
@@ -243,8 +262,11 @@ export default function DisputeGuardCard({
         </div>
 
         <div className="border-t border-[var(--rule)] pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
-            {partyBLangLabel} · {term.category}
+          <p className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
+            <LanguageFlag code={partyBLangCode} className="h-[10px] w-[14px]" />
+            <span>
+              {partyBLangLabel} · {term.category}
+            </span>
           </p>
           <h3 className="mt-1 font-serif text-lg font-medium leading-snug text-[var(--ink)]">
             {guard.headlineB}

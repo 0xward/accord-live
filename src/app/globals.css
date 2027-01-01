@@ -264,6 +264,122 @@ body {
   animation: clause-enter 280ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
 }
 
+/* Smooth arrival for Spoken Record turn cards */
+@keyframes turn-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.turn-enter {
+  animation: turn-enter 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Cross-highlight pulse when jumping from Spoken Record to a clause/redline */
+@keyframes clause-flash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(191, 52, 29, 0.4), inset 0 0 0 2px rgba(191, 52, 29, 0.65);
+  }
+  45% {
+    box-shadow: 0 0 0 6px rgba(234, 210, 154, 0.35), inset 0 0 0 2px rgba(191, 52, 29, 0.42);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(191, 52, 29, 0), inset 0 0 0 0 rgba(191, 52, 29, 0);
+  }
+}
+
+.clause-flash {
+  animation: clause-flash 950ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Pure CSS 3-bar voice equalizer (GPU-composited scaleY) */
+@keyframes voice-bar {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.voice-bar-1,
+.voice-bar-2,
+.voice-bar-3 {
+  transform-origin: bottom center;
+  will-change: transform;
+}
+
+.voice-bar-1 {
+  animation: voice-bar 720ms ease-in-out infinite;
+}
+
+.voice-bar-2 {
+  animation: voice-bar 580ms ease-in-out 140ms infinite;
+}
+
+.voice-bar-3 {
+  animation: voice-bar 660ms ease-in-out 280ms infinite;
+}
+
+/* Subtle GPU-composited hover lift for craft lot cards */
+.lot-card {
+  transition:
+    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.lot-card:hover {
+  transform: translateY(-1px);
+}
+
+/* Smooth CSS Grid disclosure for Inspect Clauses, Cost Breakdown, and Signals Matrix */
+.accord-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 200ms ease;
+}
+
+.accord-reveal[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.accord-reveal > div {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recording-pulse,
+  .clause-enter,
+  .turn-enter,
+  .clause-flash,
+  .voice-bar-1,
+  .voice-bar-2,
+  .voice-bar-3 {
+    animation: none !important;
+  }
+
+  .lot-card,
+  .accord-reveal {
+    transition: none !important;
+  }
+
+  .lot-card:hover {
+    transform: none !important;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

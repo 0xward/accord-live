@@ -218,6 +218,19 @@ export default function AccordStage() {
   }, [processingSide]);
 
   useEffect(() => {
+    if (!traceOpen && !archiveOpen && !keyModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setTraceOpen(false);
+        setArchiveOpen(false);
+        setKeyModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [traceOpen, archiveOpen, keyModalOpen]);
+
+  useEffect(() => {
     let unsubArchive: (() => void) | null = null;
     const unsubAuth = subscribeAuth((nextUser) => {
       setUser(nextUser);
@@ -1354,10 +1367,11 @@ export default function AccordStage() {
                 className="mt-3 flex items-center gap-2 rounded-[4px] border border-[var(--stage-rule)] bg-[#151311] p-1.5 pl-3 focus-within:border-[var(--gold)]"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (!draftA.trim()) return;
+                  if (!draftA.trim() || processingSide !== null) return;
                   const text = draftA;
-                  setDraftA("");
-                  void submitTurn({ side: "A", text, mode: "typed" });
+                  void submitTurn({ side: "A", text, mode: "typed" }).then((ok) => {
+                    if (ok) setDraftA("");
+                  });
                 }}
               >
                 <input
@@ -1539,10 +1553,11 @@ export default function AccordStage() {
                 className="mt-3 flex items-center gap-2 rounded-[4px] border border-[var(--stage-rule)] bg-[#151311] p-1.5 pl-3 focus-within:border-[var(--gold)]"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (!draftB.trim()) return;
+                  if (!draftB.trim() || processingSide !== null) return;
                   const text = draftB;
-                  setDraftB("");
-                  void submitTurn({ side: "B", text, mode: "typed" });
+                  void submitTurn({ side: "B", text, mode: "typed" }).then((ok) => {
+                    if (ok) setDraftB("");
+                  });
                 }}
               >
                 <input
@@ -1563,6 +1578,16 @@ export default function AccordStage() {
               </form>
             </div>
           </div>
+
+          {activeDeviceSide !== "BOTH" && (
+            <div className="border-t border-[var(--stage-rule)] bg-[#1c1915] px-5 py-2 text-center font-mono text-[10.5px] tracking-[0.08em] text-[var(--gold)] sm:px-8">
+              ● Joined Room <span className="font-semibold">{roomId}</span> as{" "}
+              <span className="font-semibold">
+                Party {activeDeviceSide} ({activeDeviceSide === "A" ? partyAName : partyBName})
+              </span>{" "}
+              · {roomSyncConnected ? "Live Two-Device Sync Active" : "Sync Ready"}
+            </div>
+          )}
 
           {/* Expandable Calibrated Signal Strip (Dark Stage) */}
           {signalsExpanded && audit && (
@@ -1605,8 +1630,8 @@ export default function AccordStage() {
         {/* HERO LEFT/CENTER — THE LIVING BILINGUAL ACCORD SHEET */}
         <section className="flex flex-col border-b border-[var(--rule-strong)] bg-[var(--paper-sheet)] px-5 py-6 sm:px-9 lg:border-b-0 lg:border-r">
           {/* Document Masthead with Active Craft Lot Visual Anchor */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--rule-strong)] pb-4">
-            <div className="flex min-w-0 flex-1 items-center gap-4">
+          <div className="flex flex-col gap-3 border-b border-[var(--rule-strong)] pb-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <div className="flex min-w-0 flex-1 items-center gap-3.5 sm:gap-4">
               {/* Craft Lot Photo Thumbnail (or Upload Product Photo in Custom Deal mode) */}
               <input
                 ref={productPhotoInputRef}
@@ -1660,7 +1685,7 @@ export default function AccordStage() {
               )}
 
               <div className="min-w-0 flex-1">
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
+                <p className="truncate font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
                   {activeScenario
                     ? `${activeScenario.lotCode} · ${activeScenario.origin}`
                     : `02 / Living Bilateral Accord · ${langLabel(partyALang)} / ${langLabel(partyBLang)}`}
@@ -1672,14 +1697,14 @@ export default function AccordStage() {
                     onChange={(e) => setTitle(e.target.value)}
                     onBlur={() => void broadcastRoomState({ title })}
                     placeholder="Enter Bilateral Deal Title…"
-                    className="editable-field w-full max-w-[480px] px-1 py-0.5 font-serif text-2xl font-normal tracking-[-0.02em] text-[var(--ink)] sm:text-[28px]"
+                    className="editable-field min-w-0 w-full px-1 py-0.5 font-serif text-xl font-normal tracking-[-0.02em] text-[var(--ink)] sm:text-[26px]"
                   />
                   <Pencil className="h-3.5 w-3.5 shrink-0 text-[var(--ink-faint)]" strokeWidth={1.75} />
                 </div>
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2.5 font-mono text-[11px]">
+            <div className="flex shrink-0 items-center gap-2 font-mono text-[11px]">
               <button
                 type="button"
                 onClick={() => selectScenario(scenarioId)}
@@ -1692,12 +1717,12 @@ export default function AccordStage() {
                 type="button"
                 disabled={terms.length === 0}
                 onClick={() => setMemoOpen(true)}
-                className="btn-primary-tactile inline-flex items-center gap-1.5 px-4 py-2 uppercase tracking-[0.1em]"
+                className="btn-primary-tactile inline-flex items-center gap-1.5 px-3.5 py-2 uppercase tracking-[0.1em]"
               >
                 <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>
                   {activeGuards.length > 0
-                    ? `Review (${activeGuards.length} Redline)`
+                    ? `Review (${activeGuards.length} ${activeGuards.length === 1 ? "Redline" : "Redlines"})`
                     : "Seal & Export"}
                 </span>
               </button>
@@ -1803,35 +1828,37 @@ export default function AccordStage() {
             )}
           </div>
 
-          {/* 1-Click Sample Demo Strip — Unmistakable Vermilion Push-Button CTA */}
-          {activeScenario && nextRehearsalTurn && (
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-[4px] border border-[var(--rule-strong)] bg-[var(--paper)] px-5 py-4 shadow-[0_1px_0_rgba(21,20,18,0.08)]">
-              <div className="min-w-0 flex-1">
-                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--vermilion)]">
-                  1-Click Sample Demo · Turn {rehearsalStep + 1} of {activeScenario.turns.length} ·{" "}
-                  <span className="text-[var(--ink)]">
-                    {nextRehearsalTurn.speakerName} ({nextRehearsalTurn.side === "A" ? partyALang.toUpperCase() : partyBLang.toUpperCase()})
+          {/* 1-Click Sample Demo Strip — Hidden automatically once user enters custom typed/voice turns */}
+          {activeScenario &&
+            nextRehearsalTurn &&
+            utterances.every((u) => u.mode === "rehearsal" || u.mode === "counter-offer") && (
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-[4px] border border-[var(--rule-strong)] bg-[var(--paper)] px-5 py-4 shadow-[0_1px_0_rgba(21,20,18,0.08)]">
+                <div className="min-w-0 flex-1">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--vermilion)]">
+                    1-Click Sample Demo · Turn {rehearsalStep + 1} of {activeScenario.turns.length} ·{" "}
+                    <span className="text-[var(--ink)]">
+                      {nextRehearsalTurn.speakerName} ({nextRehearsalTurn.side === "A" ? partyALang.toUpperCase() : partyBLang.toUpperCase()})
+                    </span>
+                  </p>
+                  <p className="mt-1 font-serif text-[15px] italic text-[var(--ink)]">
+                    “{nextRehearsalTurn.text}”
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={processingSide !== null || liveSide !== null}
+                  onClick={() => void playNextRehearsalTurn()}
+                  className="btn-accent-tactile inline-flex shrink-0 items-center gap-2 px-4 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.1em]"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <span>
+                    {processingSide
+                      ? `Interpreting… ${processingElapsed.toFixed(1)}s`
+                      : `Play Sample Turn ${rehearsalStep + 1}`}
                   </span>
-                </p>
-                <p className="mt-1 font-serif text-[15px] italic text-[var(--ink)]">
-                  “{nextRehearsalTurn.text}”
-                </p>
+                </button>
               </div>
-              <button
-                type="button"
-                disabled={processingSide !== null || liveSide !== null}
-                onClick={() => void playNextRehearsalTurn()}
-                className="btn-accent-tactile inline-flex shrink-0 items-center gap-2 px-4 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.1em]"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" />
-                <span>
-                  {processingSide
-                    ? `Interpreting… ${processingElapsed.toFixed(1)}s`
-                    : `Play Sample Turn ${rehearsalStep + 1}`}
-                </span>
-              </button>
-            </div>
-          )}
+            )}
 
           {/* Live Processing Line */}
           {processingSide && (
@@ -1868,12 +1895,21 @@ export default function AccordStage() {
                 <div className="mt-6 grid gap-4 border-y border-[var(--rule)] py-4 sm:grid-cols-3">
                   <div>
                     <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--vermilion)]">
-                      01 · Speak or Try Demo
+                      {activeScenario ? "01 · Speak or Try Demo" : "01 · Speak or Type Live"}
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
-                      Click <strong className="text-[var(--ink)]">Speak {partyALang.toUpperCase()}</strong> /{" "}
-                      <strong className="text-[var(--ink)]">Speak {partyBLang.toUpperCase()}</strong> above, type below it, or press{" "}
-                      <strong className="text-[var(--ink)]">Play Sample Turn 1</strong>.
+                      {activeScenario ? (
+                        <>
+                          Click <strong className="text-[var(--ink)]">Speak {partyALang.toUpperCase()}</strong> /{" "}
+                          <strong className="text-[var(--ink)]">Speak {partyBLang.toUpperCase()}</strong> above, type below it, or press{" "}
+                          <strong className="text-[var(--ink)]">Play Sample Turn 1</strong>.
+                        </>
+                      ) : (
+                        <>
+                          Click <strong className="text-[var(--ink)]">Speak {partyALang.toUpperCase()}</strong> /{" "}
+                          <strong className="text-[var(--ink)]">Speak {partyBLang.toUpperCase()}</strong> above, or type a message on either side to start compiling terms.
+                        </>
+                      )}
                     </p>
                   </div>
                   <div className="sm:border-l sm:border-[var(--rule)] sm:pl-4">
@@ -1881,8 +1917,17 @@ export default function AccordStage() {
                       02 · Attach Your Contract
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
-                      Click <strong className="text-[var(--ink)]">Upload PDF / Photo</strong> to index your own quote or click{" "}
-                      <strong className="text-[var(--ink)]">+ New Deal</strong> for a blank table.
+                      {activeScenario ? (
+                        <>
+                          Click <strong className="text-[var(--ink)]">Upload PDF / Photo</strong> to index your own quote or select{" "}
+                          <strong className="text-[var(--ink)]">Blank Bilateral Table</strong> above.
+                        </>
+                      ) : (
+                        <>
+                          Click <strong className="text-[var(--ink)]">Upload PDF / Photo</strong> to index your quote or{" "}
+                          <strong className="text-[var(--ink)]">Add Photo</strong> to attach your product image.
+                        </>
+                      )}
                     </p>
                   </div>
                   <div className="sm:border-l sm:border-[var(--rule)] sm:pl-4">
@@ -1920,7 +1965,7 @@ export default function AccordStage() {
                       clauseIndex={idx}
                       partyALangLabel={langLabel(partyALang)}
                       partyBLangLabel={langLabel(partyBLang)}
-                      exposure={exposure}
+                      exposure={idx === 0 ? exposure : null}
                       resolvingOptionId={resolvingKey}
                       counterDraft={counterDrafts[term.id] ?? null}
                       draftingStance={draftingForTerm}
@@ -2158,7 +2203,15 @@ export default function AccordStage() {
 
       {/* Slide-Over Audit Trace Sheet */}
       {traceOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-[#151412]/40 backdrop-blur-[1px]">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Live Audit Trace"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setTraceOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex justify-end bg-[#151412]/40 backdrop-blur-[1px]"
+        >
           <div className="flex h-full w-full max-w-md flex-col border-l border-[var(--rule-strong)] bg-[var(--paper-sheet)] p-6 text-[var(--ink)] shadow-2xl">
             <div className="flex items-baseline justify-between border-b border-[var(--rule-strong)] pb-4">
               <div>
@@ -2228,7 +2281,15 @@ export default function AccordStage() {
 
       {/* Slide-Over Cloud Archive Sheet */}
       {archiveOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-[#151412]/40 backdrop-blur-[1px]">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Verified Accord Archive"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setArchiveOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex justify-end bg-[#151412]/40 backdrop-blur-[1px]"
+        >
           <div className="flex h-full w-full max-w-md flex-col border-l border-[var(--rule-strong)] bg-[var(--paper-sheet)] p-6 text-[var(--ink)] shadow-2xl">
             <div className="flex items-baseline justify-between border-b border-[var(--rule-strong)] pb-4">
               <div>

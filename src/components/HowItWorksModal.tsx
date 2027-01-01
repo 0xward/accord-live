@@ -255,7 +255,7 @@ export default function HowItWorksModal({
               {/* 5 Signals */}
               <div>
                 <p className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-faint)]">
-                  5 Calibrated Probability Signals (noul · 0–100%) + Primary Hazard + Readiness Score
+                  5 Calibrated Yes/No Probability Signals (Decisions API · 0–100%) + Primary Hazard + Readiness Score
                 </p>
                 <div className="divide-y divide-[var(--rule)] border-y border-[var(--rule)]">
                   {DRIFT_SIGNALS.map((sig) => (

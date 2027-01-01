@@ -375,8 +375,8 @@ export async function extractAndTranslateTurn(params: {
       : `Translate this utterance faithfully into ${targetLang}.`,
     "",
     "Instructions:",
-    `1. Return translatedText in ${targetLang} preserving exact numbers, currencies, and obligations.`,
-    `2. Maintain 2 to 7 deduplicated structured deal terms in BOTH ${langA} (titleA/valueA) and ${langB} (titleB/valueB).`,
+    `1. Return translatedText strictly in ${targetLang}, preserving exact numbers, currencies, and obligations.`,
+    `2. Maintain 2 to 7 deduplicated structured deal terms with STRICT language separation: titleA and valueA MUST be written strictly in ${langA} (NEVER in ${langB}); titleB and valueB MUST be written strictly in ${langB} (NEVER in ${langA}).`,
     "3. Actively detect cross-language traps AND cross-check EVERY spoken statement against the Attached Reference Document (if present).",
     "4. If a spoken statement contradicts or diverges from a clause in the Reference Document (e.g., speaker assumes delivered/DDP or unlimited revisions or included utilities while the document says FOB, 3 rounds, or tenant-paid), set hasAmbiguity=true, status='disputed', contradictsDocument=true, and populate documentSection, documentExcerpt, spokenClaim, and conflictSummary!",
     "5. For every term with hasAmbiguity=true, provide exactly 2 concrete, mutually exclusive bilingual clarification options in options[].",
@@ -919,7 +919,11 @@ export async function generateDiplomaticCounterOffer(params: {
       : "",
     `Chosen negotiation stance: ${params.stance} — ${stanceGuide[params.stance]}`,
     "",
-    `Draft a respectful, crisp 2-sentence spoken counter-offer in ${langB} (spokenForCounterparty), its faithful explanation in ${langA} (meaningForOrigin), and clean binding clause wording in both languages.`,
+    "STRICT LANGUAGE ASSIGNMENT (DO NOT SWAP):",
+    `- spokenForCounterparty: MUST be written strictly in ${langB} (2 respectful, commercially firm spoken sentences addressed to ${params.partyBName}).`,
+    `- meaningForOrigin: MUST be written strictly in ${langA} (faithful back-translation for ${params.partyAName}).`,
+    `- revisedClauseA: MUST be written strictly in ${langA} (Party A's language — NEVER ${langB}).`,
+    `- revisedClauseB: MUST be written strictly in ${langB} (Party B's language — NEVER ${langA}).`,
   ]
     .filter(Boolean)
     .join("\n");

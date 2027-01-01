@@ -208,7 +208,7 @@ export default function AccordMemoModal({
           <button
             type="button"
             onClick={onClose}
-            className="no-print font-mono text-xs uppercase tracking-wider text-[var(--ink-muted)] underline-offset-4 hover:text-[var(--ink)] hover:underline"
+            className="no-print shrink-0 whitespace-nowrap font-mono text-xs uppercase tracking-wider text-[var(--ink-muted)] underline-offset-4 hover:text-[var(--ink)] hover:underline"
           >
             Close [Esc]
           </button>
@@ -396,9 +396,9 @@ export default function AccordMemoModal({
                   {partyAName}
                 </p>
                 <div className="mt-8 border-b border-[var(--rule-strong)]" />
-                <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-[var(--ink-faint)]">
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 font-mono text-[10px] text-[var(--ink-faint)]">
                   <span>Authorized Signature / Workshop Stamp</span>
-                  <span>Date: ____ / ____ / 2027</span>
+                  <span className="shrink-0">Date: ____ / ____ / 2027</span>
                 </div>
               </div>
               <div className="rounded-[3px] border border-[var(--rule)] bg-[var(--paper-tint)]/55 p-4">
@@ -409,9 +409,9 @@ export default function AccordMemoModal({
                   {partyBName}
                 </p>
                 <div className="mt-8 border-b border-[var(--rule-strong)]" />
-                <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-[var(--ink-faint)]">
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 font-mono text-[10px] text-[var(--ink-faint)]">
                   <span>Authorized Signature / Buyer Confirmation</span>
-                  <span>Date: ____ / ____ / 2027</span>
+                  <span className="shrink-0">Date: ____ / ____ / 2027</span>
                 </div>
               </div>
             </div>

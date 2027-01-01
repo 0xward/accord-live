@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 interface InviteRoomModalProps {
   open: boolean;
@@ -16,6 +16,15 @@ export default function InviteRoomModal({
   onClose,
 }: InviteRoomModalProps) {
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -36,6 +45,9 @@ export default function InviteRoomModal({
       role="dialog"
       aria-modal="true"
       aria-label="Invite Other Party"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="w-full max-w-md border border-[var(--rule-strong)] bg-[var(--paper-sheet)] p-7 text-[var(--ink)] shadow-[0_28px_80px_rgba(21,20,18,0.24)]">
         <div className="flex items-start justify-between gap-4 border-b border-[var(--rule)] pb-4">

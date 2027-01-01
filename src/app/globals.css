@@ -39,6 +39,101 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Braun-inspired tactile keycap buttons: unmistakable click affordance on archival paper */
+.btn-tactile {
+  cursor: pointer;
+  border: 1px solid var(--rule-strong);
+  border-radius: 4px;
+  background-color: #fcfbf8;
+  color: var(--ink);
+  box-shadow: 0 1.5px 0 rgba(21, 20, 18, 0.16);
+  transition: background-color 140ms ease, border-color 140ms ease, transform 80ms ease, box-shadow 80ms ease;
+}
+
+.btn-tactile:hover:not(:disabled) {
+  background-color: var(--paper-tint);
+  border-color: var(--ink);
+}
+
+.btn-tactile:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 0 0 rgba(21, 20, 18, 0.16);
+}
+
+.btn-tactile:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+.btn-primary-tactile {
+  cursor: pointer;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  background-color: var(--ink);
+  color: var(--paper-sheet);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45), 0 4px 10px rgba(21, 20, 18, 0.12);
+  transition: background-color 140ms ease, transform 80ms ease, box-shadow 80ms ease;
+}
+
+.btn-primary-tactile:hover:not(:disabled) {
+  background-color: #2a2824;
+}
+
+.btn-primary-tactile:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 0.5px 0 rgba(0, 0, 0, 0.45);
+}
+
+.btn-primary-tactile:disabled {
+  cursor: not-allowed;
+  opacity: 0.38;
+  box-shadow: none;
+}
+
+.btn-accent-tactile {
+  cursor: pointer;
+  border: 1px solid #962512;
+  border-radius: 4px;
+  background-color: var(--vermilion);
+  color: #fcfbf8;
+  box-shadow: 0 2px 0 #7a1e0f, 0 4px 12px rgba(191, 52, 29, 0.22);
+  transition: background-color 140ms ease, transform 80ms ease, box-shadow 80ms ease;
+}
+
+.btn-accent-tactile:hover:not(:disabled) {
+  background-color: #a82b16;
+}
+
+.btn-accent-tactile:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 0.5px 0 #7a1e0f;
+}
+
+.btn-accent-tactile:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+  box-shadow: none;
+}
+
+/* Inline-editable contract field (Notion/editorial pattern) */
+.editable-field {
+  border-radius: 3px;
+  border-bottom: 1px dashed rgba(21, 20, 18, 0.22);
+  background: transparent;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.editable-field:hover {
+  background-color: rgba(239, 234, 224, 0.65);
+  border-bottom-color: var(--ink);
+}
+
+.editable-field:focus {
+  outline: none;
+  background-color: #fcfbf8;
+  border-bottom: 1.5px solid var(--ink);
+}
+
 /* Tactile hardware record button pulse */
 @keyframes pulse-ring {
   0% {

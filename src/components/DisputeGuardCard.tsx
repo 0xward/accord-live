@@ -172,10 +172,10 @@ export default function DisputeGuardCard({
             <button
               type="button"
               onClick={() => setBreakdownOpen((v) => !v)}
-              className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink)] underline decoration-[var(--rule-strong)] underline-offset-4 hover:decoration-[var(--ink)]"
+              className="btn-tactile px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em]"
             >
               {breakdownOpen
-                ? "Hide Breakdown"
+                ? "Hide Breakdown ▴"
                 : `Itemized Cost (${exposure.breakdown.length}) ▾`}
             </button>
           </div>
@@ -261,7 +261,7 @@ export default function DisputeGuardCard({
           <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--vermilion)]">
             Select the binding interpretation both parties agree to lock
           </p>
-          <div className="mt-3 divide-y divide-[var(--rule)] border-y border-[var(--rule)] bg-[var(--paper-sheet)]">
+          <div className="mt-3 divide-y divide-[var(--rule)] rounded-[4px] border border-[var(--rule-strong)] bg-[var(--paper-sheet)]">
             {guard.options.map((option, idx) => {
               const letter = idx === 0 ? "A" : "B";
               const busy = resolvingOptionId === `${term.id}:${option.id}`;
@@ -271,9 +271,9 @@ export default function DisputeGuardCard({
                   type="button"
                   disabled={Boolean(resolvingOptionId)}
                   onClick={() => onResolve(term.id, option.id)}
-                  className="group grid w-full grid-cols-[28px_1fr_auto] items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[var(--paper-tint)] disabled:opacity-55"
+                  className="group grid w-full cursor-pointer grid-cols-[28px_1fr_auto] items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[var(--paper-tint)] disabled:cursor-not-allowed disabled:opacity-55"
                 >
-                  <span className="mt-0.5 font-mono text-xs font-semibold text-[var(--ink-faint)] group-hover:text-[var(--vermilion)]">
+                  <span className="font-mono text-xs font-semibold text-[var(--ink-faint)] group-hover:text-[var(--vermilion)]">
                     [{letter}]
                   </span>
                   <div className="space-y-1">
@@ -287,8 +287,8 @@ export default function DisputeGuardCard({
                       {partyALangLabel}: {option.bindingDetailA}
                     </p>
                   </div>
-                  <span className="mt-0.5 shrink-0 whitespace-nowrap font-mono text-[11px] uppercase tracking-wider text-[var(--ink)] underline decoration-[var(--rule-strong)] underline-offset-4 group-hover:text-[var(--vermilion)] group-hover:decoration-[var(--vermilion)]">
-                    {busy ? "Verifying…" : "Lock →"}
+                  <span className="btn-tactile shrink-0 whitespace-nowrap px-3 py-1.5 font-mono text-[11px] font-medium uppercase tracking-wider group-hover:border-[var(--ink)] group-hover:bg-[var(--ink)] group-hover:text-[var(--paper-sheet)]">
+                    {busy ? "Verifying…" : "Lock Clause →"}
                   </span>
                 </button>
               );
@@ -301,11 +301,11 @@ export default function DisputeGuardCard({
       {!isResolved && (
         <div className="mt-4 border-t border-[rgba(191,52,29,0.2)] pt-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink)]">
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ink)]">
               Diplomatic Counter-Offer Voice Co-Pilot
             </p>
             <span className="font-mono text-[10px] text-[var(--ink-faint)]">
-              Draft &amp; voice a face-saving reply in {partyBLangLabel}
+              Click a stance to draft &amp; voice a face-saving reply in {partyBLangLabel}
             </span>
           </div>
 
@@ -320,10 +320,8 @@ export default function DisputeGuardCard({
                   disabled={Boolean(draftingStance) || Boolean(resolvingOptionId)}
                   onClick={() => onDraftCounterOffer(term, item.stance)}
                   title={item.hint}
-                  className={`border px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.1em] transition disabled:opacity-45 ${
-                    isSelected
-                      ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper-sheet)]"
-                      : "border-[var(--rule-strong)] bg-[var(--paper-sheet)] text-[var(--ink)] hover:border-[var(--ink)]"
+                  className={`px-3 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.08em] ${
+                    isSelected ? "btn-primary-tactile" : "btn-tactile"
                   }`}
                 >
                   {isDrafting ? "Drafting…" : item.label}
@@ -333,7 +331,7 @@ export default function DisputeGuardCard({
           </div>
 
           {counterDraft && (
-            <div className="mt-3 border border-[var(--rule-strong)] bg-[var(--paper-sheet)] p-4">
+            <div className="mt-3 rounded-[4px] border border-[var(--rule-strong)] bg-[var(--paper-sheet)] p-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--rule)] pb-2">
                 <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--forest)]">
                   {counterDraft.stanceLabel} · Ready to Speak ({partyBLangLabel})
@@ -351,12 +349,12 @@ export default function DisputeGuardCard({
               </p>
 
               <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--rule)] pt-3">
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-3">
                   {counterDraft.audioBase64 && (
                     <button
                       type="button"
                       onClick={() => onPlayCounterAudio(counterDraft)}
-                      className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--ink)] underline decoration-[var(--rule-strong)] underline-offset-4 hover:decoration-[var(--ink)]"
+                      className="btn-tactile px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.1em]"
                     >
                       Replay Voice ▸
                     </button>
@@ -370,7 +368,7 @@ export default function DisputeGuardCard({
                   type="button"
                   disabled={Boolean(resolvingOptionId)}
                   onClick={() => onCommitCounterOffer(term, counterDraft)}
-                  className="bg-[var(--forest)] px-4 py-2 font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--paper-sheet)] transition hover:bg-[#144731] disabled:opacity-50"
+                  className="cursor-pointer rounded-[4px] border border-[#12422d] bg-[var(--forest)] px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--paper-sheet)] shadow-[0_2px_0_#0d3322] transition hover:bg-[#144731] active:translate-y-[1px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {committingCounter
                     ? "Locking Counter-Offer…"

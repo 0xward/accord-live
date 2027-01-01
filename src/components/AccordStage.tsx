@@ -2,6 +2,25 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
+import {
+  Activity,
+  Archive,
+  ChevronDown,
+  ChevronUp,
+  FileText,
+  Mic,
+  Pencil,
+  Play,
+  Plus,
+  RotateCcw,
+  Send,
+  ShieldCheck,
+  Square,
+  Upload,
+  Users,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import AcousticRibbon from "./AcousticRibbon";
 import AccordMemoModal from "./AccordMemoModal";
 import DisputeGuardCard from "./DisputeGuardCard";
@@ -879,76 +898,94 @@ export default function AccordStage() {
 
   return (
     <div className="paper-grain flex min-h-screen flex-col text-[var(--ink)]">
-      {/* 1. Quiet Editorial Masthead — Zero Pill Clutter */}
-      <header className="border-b border-[var(--rule-strong)] bg-[var(--paper)]/90 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-baseline justify-between gap-x-8 gap-y-3 px-5 py-4 sm:px-8">
-          <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
-            <h1 className="font-serif text-[26px] font-medium tracking-[-0.025em] text-[var(--ink)]">
+      {/* 1. Tactile Editorial Masthead */}
+      <header className="border-b border-[var(--rule-strong)] bg-[var(--paper)]/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-3.5 sm:px-8">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-serif text-[25px] font-medium tracking-[-0.025em] text-[var(--ink)]">
               AccordLive
             </h1>
-            <span className="hidden h-3.5 w-px bg-[var(--rule-strong)] sm:inline-block" />
-            <label className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
-              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
-                Dossier
-              </span>
+            <span className="hidden h-4 w-px bg-[var(--rule-strong)] sm:inline-block" />
+
+            <div className="flex flex-wrap items-center gap-2">
               <select
-                aria-label="Choose negotiation scenario"
+                aria-label="Choose negotiation workspace or sample scenario"
                 value={scenarioId}
                 onChange={(e) => selectScenario(e.target.value)}
-                className="cursor-pointer border-b border-[var(--rule-strong)] bg-transparent py-0.5 pr-2 font-serif text-[15px] text-[var(--ink)] outline-none focus:border-[var(--ink)]"
+                className="btn-tactile px-2.5 py-1.5 font-serif text-[14px] text-[var(--ink)] outline-none"
               >
-                {NEGOTIATION_SCENARIOS.map((sc) => (
-                  <option key={sc.id} value={sc.id} className="bg-[var(--paper-sheet)]">
-                    {sc.title} ({sc.partyALang.toUpperCase()} ⇄ {sc.partyBLang.toUpperCase()})
+                <optgroup label="1-Click Sample Scenarios">
+                  {NEGOTIATION_SCENARIOS.map((sc) => (
+                    <option key={sc.id} value={sc.id} className="bg-[var(--paper-sheet)]">
+                      Sample: {sc.title} ({sc.partyALang.toUpperCase()} ⇄ {sc.partyBLang.toUpperCase()})
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Start Your Own Negotiation">
+                  <option value="custom" className="bg-[var(--paper-sheet)]">
+                    Blank Bilateral Table (Your Real Deal)
                   </option>
-                ))}
-                <option value="custom" className="bg-[var(--paper-sheet)]">
-                  Blank Bilateral Table
-                </option>
+                </optgroup>
               </select>
-            </label>
+
+              <button
+                type="button"
+                onClick={() => selectScenario("custom")}
+                title="Start a blank live negotiation with your own names, languages, and contract PDF"
+                className="btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.08em]"
+              >
+                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                New Deal
+              </button>
+            </div>
           </div>
 
           <nav
             aria-label="Table controls"
-            className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--ink-muted)]"
+            className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.08em]"
           >
             <button
               type="button"
               onClick={() => setVoiceOutputEnabled((v) => !v)}
-              className="transition hover:text-[var(--ink)]"
+              className="btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5"
             >
-              Audio: {voiceOutputEnabled ? "On" : "Muted"}
+              {voiceOutputEnabled ? (
+                <Volume2 className="h-3.5 w-3.5 text-[var(--forest)]" strokeWidth={1.75} />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5 text-[var(--ink-faint)]" strokeWidth={1.75} />
+              )}
+              <span>Audio: {voiceOutputEnabled ? "On" : "Muted"}</span>
             </button>
             <button
               type="button"
               onClick={() => setInviteOpen(true)}
-              className="transition hover:text-[var(--ink)]"
+              className="btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5"
             >
-              Room {roomId || "······"}
+              <Users className="h-3.5 w-3.5 text-[var(--ink-muted)]" strokeWidth={1.75} />
+              <span>Room {roomId || "······"}</span>
             </button>
             <button
               type="button"
               onClick={() => setArchiveOpen(true)}
-              className="transition hover:text-[var(--ink)]"
+              className="btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5"
             >
-              Archive{archivedAccords.length > 0 ? ` (${archivedAccords.length})` : ""}
+              <Archive className="h-3.5 w-3.5 text-[var(--ink-muted)]" strokeWidth={1.75} />
+              <span>Archive{archivedAccords.length > 0 ? ` (${archivedAccords.length})` : ""}</span>
             </button>
             <button
               type="button"
               onClick={() => setTraceOpen(true)}
-              className="transition hover:text-[var(--ink)]"
+              className="btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5"
             >
-              Trace{telemetry.length > 0 ? ` [${telemetry.length}]` : ""}
+              <Activity className="h-3.5 w-3.5 text-[var(--ink-muted)]" strokeWidth={1.75} />
+              <span>Trace{telemetry.length > 0 ? ` [${telemetry.length}]` : ""}</span>
             </button>
             {(serverKeyConfigured === false || Boolean(customApiKey)) && (
               <button
                 type="button"
                 onClick={() => setKeyModalOpen(true)}
-                className={`underline underline-offset-4 transition ${
-                  customApiKey
-                    ? "text-[var(--forest)] decoration-[var(--forest)]/40 hover:decoration-[var(--forest)]"
-                    : "font-semibold text-[var(--vermilion)] decoration-[var(--vermilion)]"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 font-semibold ${
+                  customApiKey ? "btn-tactile text-[var(--forest)]" : "btn-accent-tactile"
                 }`}
               >
                 {customApiKey ? "Custom Key" : "Connect API Key"}
@@ -969,7 +1006,7 @@ export default function AccordStage() {
             <button
               type="button"
               onClick={() => setErrorBanner(null)}
-              className="font-mono text-[10px] uppercase tracking-wider underline"
+              className="btn-tactile px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--vermilion)]"
             >
               Dismiss
             </button>
@@ -982,23 +1019,31 @@ export default function AccordStage() {
         aria-label="Live Voice Interpreter Console"
         className="border-b border-[var(--rule-strong)] bg-[var(--paper-sheet)]"
       >
-        <div className="mx-auto grid max-w-[1440px] divide-y divide-[var(--rule)] lg:grid-cols-[1fr_196px_1fr] lg:divide-x lg:divide-y-0">
+        <div className="mx-auto grid max-w-[1440px] divide-y divide-[var(--rule)] lg:grid-cols-[1fr_204px_1fr] lg:divide-x lg:divide-y-0">
           {/* PARTY A ACOUSTIC DECK */}
-          <div className="px-5 py-5 sm:px-8">
-            <div className="flex items-baseline justify-between gap-3">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
-                  Side A · Origin
+          <div className="px-5 py-4 sm:px-7">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
+                  Side A · Click name to edit
                 </p>
-                <p className="font-serif text-lg font-medium text-[var(--ink)]">
-                  {partyAName}
-                </p>
+                <div className="mt-0.5 flex items-center gap-1.5">
+                  <input
+                    aria-label="Party A name"
+                    value={partyAName}
+                    onChange={(e) => setPartyAName(e.target.value)}
+                    onBlur={() => void broadcastRoomState({ partyAName })}
+                    placeholder="Party A Name"
+                    className="editable-field w-full max-w-[230px] px-1 py-0.5 font-serif text-[18px] font-medium text-[var(--ink)]"
+                  />
+                  <Pencil className="h-3 w-3 shrink-0 text-[var(--ink-faint)]" strokeWidth={1.75} />
+                </div>
               </div>
               <select
                 aria-label="Party A language"
                 value={partyALang}
                 onChange={(e) => setPartyALang(e.target.value)}
-                className="cursor-pointer border-b border-[var(--rule-strong)] bg-transparent py-0.5 font-mono text-xs text-[var(--ink)] outline-none"
+                className="btn-tactile shrink-0 px-2.5 py-1.5 font-mono text-xs text-[var(--ink)] outline-none"
               >
                 {SUPPORTED_LANGUAGES.map((l) => (
                   <option key={l.code} value={l.code} className="bg-[var(--paper-sheet)]">
@@ -1008,8 +1053,8 @@ export default function AccordStage() {
               </select>
             </div>
 
-            <div className="mt-3.5 flex items-center gap-4">
-              {/* Tactile Hardware Record Switch */}
+            <div className="mt-3.5 flex items-center gap-3">
+              {/* Unmistakable Tactile Voice Push-Button */}
               <button
                 type="button"
                 disabled={processingSide !== null || liveSide === "B"}
@@ -1017,18 +1062,25 @@ export default function AccordStage() {
                 aria-label={
                   liveSide === "A"
                     ? `Stop speaking and translate to ${langLabel(partyBLang)}`
-                    : `Speak in ${langLabel(partyALang)}`
+                    : `Click to speak in ${langLabel(partyALang)}`
                 }
-                className={`group relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border transition disabled:opacity-40 ${
+                className={`inline-flex shrink-0 items-center gap-2 px-3.5 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] ${
                   liveSide === "A"
-                    ? "recording-pulse border-[var(--vermilion)] bg-[var(--vermilion)] text-[var(--paper-sheet)]"
-                    : "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper-sheet)] hover:bg-[#2c2a26]"
+                    ? "btn-accent-tactile recording-pulse"
+                    : "btn-primary-tactile"
                 }`}
               >
                 {liveSide === "A" ? (
-                  <span className="h-3.5 w-3.5 bg-[var(--paper-sheet)]" />
+                  <>
+                    <Square className="h-3.5 w-3.5 fill-current" />
+                    <span>Stop</span>
+                  </>
                 ) : (
-                  <span className="h-3.5 w-3.5 rounded-full bg-[var(--vermilion)] transition-transform group-hover:scale-110" />
+                  <>
+                    <span className="h-2 w-2 rounded-full bg-[var(--vermilion)]" />
+                    <Mic className="h-3.5 w-3.5" strokeWidth={2} />
+                    <span>Speak {partyALang.toUpperCase()}</span>
+                  </>
                 )}
               </button>
 
@@ -1040,11 +1092,11 @@ export default function AccordStage() {
                   statusLabel={
                     liveSide === "A"
                       ? liveStatus === "connecting"
-                        ? "Connecting"
+                        ? "Connecting Mic…"
                         : "Recording Live"
                       : levelA > 0.05
                         ? "Voice Incoming"
-                        : `Speak ${langLabel(partyALang)}`
+                        : "Ready for Voice"
                   }
                 />
               </div>
@@ -1062,7 +1114,7 @@ export default function AccordStage() {
             )}
 
             <form
-              className="mt-3.5 flex items-center gap-2 border-b border-[var(--rule)] pb-1 focus-within:border-[var(--ink)]"
+              className="mt-3 flex items-center gap-2 rounded-[4px] border border-[var(--rule-strong)] bg-[var(--paper)] p-1.5 pl-3 focus-within:border-[var(--ink)] focus-within:bg-[#fcfbf8]"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!draftA.trim()) return;
@@ -1075,15 +1127,16 @@ export default function AccordStage() {
                 value={draftA}
                 onChange={(e) => setDraftA(e.target.value)}
                 disabled={processingSide !== null}
-                placeholder={`Speak with button or enter a line in ${langLabel(partyALang)}…`}
+                placeholder={`Or type a message in ${langLabel(partyALang)}…`}
                 className="w-full bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-faint)] outline-none"
               />
               <button
                 type="submit"
                 disabled={processingSide !== null || !draftA.trim()}
-                className="shrink-0 whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink)] disabled:opacity-30"
+                className="btn-primary-tactile inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em]"
               >
-                Send ↵
+                <Send className="h-3 w-3" strokeWidth={2} />
+                <span>Send</span>
               </button>
             </form>
           </div>
@@ -1129,31 +1182,44 @@ export default function AccordStage() {
               <button
                 type="button"
                 onClick={() => setSignalsExpanded((v) => !v)}
-                className="mt-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink)] underline decoration-[var(--rule-strong)] underline-offset-4 hover:decoration-[var(--ink)]"
+                className="btn-tactile mt-2 inline-flex items-center gap-1 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em]"
               >
-                {signalsExpanded
-                  ? "Hide Matrix"
-                  : `${audit.signals.length} Signals ▾`}
+                <span>
+                  {signalsExpanded ? "Hide Matrix" : `${audit.signals.length} Signals`}
+                </span>
+                {signalsExpanded ? (
+                  <ChevronUp className="h-3 w-3" />
+                ) : (
+                  <ChevronDown className="h-3 w-3" />
+                )}
               </button>
             )}
           </div>
 
           {/* PARTY B ACOUSTIC DECK */}
-          <div className="px-5 py-5 sm:px-8">
-            <div className="flex items-baseline justify-between gap-3">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
-                  Side B · Counterparty
+          <div className="px-5 py-4 sm:px-7">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
+                  Side B · Click name to edit
                 </p>
-                <p className="font-serif text-lg font-medium text-[var(--ink)]">
-                  {partyBName}
-                </p>
+                <div className="mt-0.5 flex items-center gap-1.5">
+                  <input
+                    aria-label="Party B name"
+                    value={partyBName}
+                    onChange={(e) => setPartyBName(e.target.value)}
+                    onBlur={() => void broadcastRoomState({ partyBName })}
+                    placeholder="Party B Name"
+                    className="editable-field w-full max-w-[230px] px-1 py-0.5 font-serif text-[18px] font-medium text-[var(--ink)]"
+                  />
+                  <Pencil className="h-3 w-3 shrink-0 text-[var(--ink-faint)]" strokeWidth={1.75} />
+                </div>
               </div>
               <select
                 aria-label="Party B language"
                 value={partyBLang}
                 onChange={(e) => setPartyBLang(e.target.value)}
-                className="cursor-pointer border-b border-[var(--rule-strong)] bg-transparent py-0.5 font-mono text-xs text-[var(--ink)] outline-none"
+                className="btn-tactile shrink-0 px-2.5 py-1.5 font-mono text-xs text-[var(--ink)] outline-none"
               >
                 {SUPPORTED_LANGUAGES.map((l) => (
                   <option key={l.code} value={l.code} className="bg-[var(--paper-sheet)]">
@@ -1163,7 +1229,7 @@ export default function AccordStage() {
               </select>
             </div>
 
-            <div className="mt-3.5 flex items-center gap-4">
+            <div className="mt-3.5 flex items-center gap-3">
               <button
                 type="button"
                 disabled={processingSide !== null || liveSide === "A"}
@@ -1171,18 +1237,25 @@ export default function AccordStage() {
                 aria-label={
                   liveSide === "B"
                     ? `Stop speaking and translate to ${langLabel(partyALang)}`
-                    : `Speak in ${langLabel(partyBLang)}`
+                    : `Click to speak in ${langLabel(partyBLang)}`
                 }
-                className={`group relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border transition disabled:opacity-40 ${
+                className={`inline-flex shrink-0 items-center gap-2 px-3.5 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] ${
                   liveSide === "B"
-                    ? "recording-pulse border-[var(--vermilion)] bg-[var(--vermilion)] text-[var(--paper-sheet)]"
-                    : "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper-sheet)] hover:bg-[#2c2a26]"
+                    ? "btn-accent-tactile recording-pulse"
+                    : "btn-primary-tactile"
                 }`}
               >
                 {liveSide === "B" ? (
-                  <span className="h-3.5 w-3.5 bg-[var(--paper-sheet)]" />
+                  <>
+                    <Square className="h-3.5 w-3.5 fill-current" />
+                    <span>Stop</span>
+                  </>
                 ) : (
-                  <span className="h-3.5 w-3.5 rounded-full bg-[var(--vermilion)] transition-transform group-hover:scale-110" />
+                  <>
+                    <span className="h-2 w-2 rounded-full bg-[var(--vermilion)]" />
+                    <Mic className="h-3.5 w-3.5" strokeWidth={2} />
+                    <span>Speak {partyBLang.toUpperCase()}</span>
+                  </>
                 )}
               </button>
 
@@ -1194,11 +1267,11 @@ export default function AccordStage() {
                   statusLabel={
                     liveSide === "B"
                       ? liveStatus === "connecting"
-                        ? "Connecting"
+                        ? "Connecting Mic…"
                         : "Recording Live"
                       : levelB > 0.05
                         ? "Translated Voice"
-                        : `Speak ${langLabel(partyBLang)}`
+                        : "Ready for Voice"
                   }
                 />
               </div>
@@ -1216,7 +1289,7 @@ export default function AccordStage() {
             )}
 
             <form
-              className="mt-3.5 flex items-center gap-2 border-b border-[var(--rule)] pb-1 focus-within:border-[var(--ink)]"
+              className="mt-3 flex items-center gap-2 rounded-[4px] border border-[var(--rule-strong)] bg-[var(--paper)] p-1.5 pl-3 focus-within:border-[var(--ink)] focus-within:bg-[#fcfbf8]"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!draftB.trim()) return;
@@ -1229,15 +1302,16 @@ export default function AccordStage() {
                 value={draftB}
                 onChange={(e) => setDraftB(e.target.value)}
                 disabled={processingSide !== null}
-                placeholder={`Speak with button or enter a line in ${langLabel(partyBLang)}…`}
+                placeholder={`Or type a message in ${langLabel(partyBLang)}…`}
                 className="w-full bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-faint)] outline-none"
               />
               <button
                 type="submit"
                 disabled={processingSide !== null || !draftB.trim()}
-                className="shrink-0 whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink)] disabled:opacity-30"
+                className="btn-primary-tactile inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em]"
               >
-                Send ↵
+                <Send className="h-3 w-3" strokeWidth={2} />
+                <span>Send</span>
               </button>
             </form>
           </div>
@@ -1274,35 +1348,47 @@ export default function AccordStage() {
       {/* 3. Asymmetric Editorial Body: Living Bilingual Accord Sheet (64%) + Spoken Marginalia (36%) */}
       <main className="mx-auto grid w-full max-w-[1440px] flex-1 lg:grid-cols-[minmax(0,1.75fr)_minmax(320px,1fr)]">
         {/* HERO LEFT/CENTER — THE LIVING BILINGUAL ACCORD SHEET */}
-        <section className="flex flex-col border-b border-[var(--rule-strong)] bg-[var(--paper-sheet)] px-5 py-7 sm:px-10 lg:border-b-0 lg:border-r">
+        <section className="flex flex-col border-b border-[var(--rule-strong)] bg-[var(--paper-sheet)] px-5 py-6 sm:px-9 lg:border-b-0 lg:border-r">
           {/* Document Masthead */}
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--rule-strong)] pb-5">
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ink-faint)]">
-                Living Bilateral Accord · {langLabel(partyALang)} / {langLabel(partyBLang)}
+          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--rule-strong)] pb-4">
+            <div className="min-w-0 flex-1">
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
+                Living Bilateral Accord · {langLabel(partyALang)} / {langLabel(partyBLang)} · Click title to rename
               </p>
-              <h2 className="mt-1.5 font-serif text-3xl font-normal tracking-[-0.02em] text-[var(--ink)] sm:text-[34px]">
-                {title}
-              </h2>
+              <div className="mt-1 flex items-center gap-2">
+                <input
+                  aria-label="Deal title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  onBlur={() => void broadcastRoomState({ title })}
+                  placeholder="Enter Bilateral Deal Title…"
+                  className="editable-field w-full max-w-[520px] px-1 py-0.5 font-serif text-2xl font-normal tracking-[-0.02em] text-[var(--ink)] sm:text-[31px]"
+                />
+                <Pencil className="h-3.5 w-3.5 shrink-0 text-[var(--ink-faint)]" strokeWidth={1.75} />
+              </div>
             </div>
 
-            <div className="flex items-center gap-4 font-mono text-[11px]">
+            <div className="flex shrink-0 items-center gap-2.5 font-mono text-[11px]">
               <button
                 type="button"
                 onClick={() => selectScenario(scenarioId)}
-                className="uppercase tracking-[0.12em] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                className="btn-tactile inline-flex items-center gap-1.5 px-3 py-2 uppercase tracking-[0.1em]"
               >
-                Reset
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Reset</span>
               </button>
               <button
                 type="button"
                 disabled={terms.length === 0}
                 onClick={() => setMemoOpen(true)}
-                className="bg-[var(--ink)] px-4 py-2 uppercase tracking-[0.12em] text-[var(--paper-sheet)] transition hover:bg-[#2c2a26] disabled:opacity-35"
+                className="btn-primary-tactile inline-flex items-center gap-1.5 px-4 py-2 uppercase tracking-[0.1em]"
               >
-                {activeGuards.length > 0
-                  ? `Review (${activeGuards.length} Redline)`
-                  : "Seal & Export Accord →"}
+                <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>
+                  {activeGuards.length > 0
+                    ? `Review (${activeGuards.length} Redline)`
+                    : "Seal & Export"}
+                </span>
               </button>
             </div>
           </div>
@@ -1330,20 +1416,26 @@ export default function AccordStage() {
                     <span>{referenceDocument.clauses.length} clauses</span>
                   </p>
                 ) : (
-                  <p className="font-mono text-[11px] text-[var(--ink-faint)]">
-                    No commercial quote or contract attached — upload a PDF, photo, or TXT to catch spoken contradictions.
+                  <p className="font-mono text-[11px] text-[var(--ink-muted)]">
+                    No contract attached yet — upload a quote PDF, photo, or TXT to catch spoken contradictions.
                   </p>
                 )}
               </div>
 
-              <div className="flex shrink-0 items-center gap-4 font-mono text-[10px] uppercase tracking-[0.14em]">
+              <div className="flex shrink-0 items-center gap-2 font-mono text-[10px] uppercase tracking-[0.1em]">
                 {referenceDocument && (
                   <button
                     type="button"
                     onClick={() => setDocExpanded((v) => !v)}
-                    className="text-[var(--ink)] underline decoration-[var(--rule-strong)] underline-offset-4 hover:decoration-[var(--ink)]"
+                    className="btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5"
                   >
-                    {docExpanded ? "Hide Clauses" : "Inspect Clauses ▾"}
+                    <FileText className="h-3.5 w-3.5 text-[var(--ink-muted)]" strokeWidth={1.75} />
+                    <span>{docExpanded ? "Hide Clauses" : "Inspect Clauses"}</span>
+                    {docExpanded ? (
+                      <ChevronUp className="h-3 w-3" />
+                    ) : (
+                      <ChevronDown className="h-3 w-3" />
+                    )}
                   </button>
                 )}
                 <input
@@ -1360,9 +1452,10 @@ export default function AccordStage() {
                   type="button"
                   disabled={ingestingDoc}
                   onClick={() => docInputRef.current?.click()}
-                  className="border border-[var(--rule-strong)] px-2.5 py-1 text-[var(--ink)] transition hover:border-[var(--ink)] disabled:opacity-45"
+                  className="btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1.5 font-medium"
                 >
-                  {ingestingDoc ? "Indexing…" : "Upload PDF / Photo"}
+                  <Upload className="h-3.5 w-3.5 text-[var(--ink)]" strokeWidth={1.75} />
+                  <span>{ingestingDoc ? "Indexing…" : "Upload PDF / Photo"}</span>
                 </button>
               </div>
             </div>
@@ -1399,13 +1492,15 @@ export default function AccordStage() {
             )}
           </div>
 
-          {/* Guided Rehearsal Cue — Clean Inline Editorial Strip (Not a Floating Bar!) */}
+          {/* 1-Click Sample Demo Strip — Unmistakable Vermilion Push-Button CTA */}
           {activeScenario && nextRehearsalTurn && (
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border border-[var(--rule-strong)] bg-[var(--paper)] px-5 py-3.5">
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-[4px] border border-[var(--rule-strong)] bg-[var(--paper)] px-5 py-4 shadow-[0_1px_0_rgba(21,20,18,0.08)]">
               <div className="min-w-0 flex-1">
-                <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-[var(--ink-muted)]">
-                  Rehearsal Cue {rehearsalStep + 1} of {activeScenario.turns.length} ·{" "}
-                  {nextRehearsalTurn.speakerName} ({nextRehearsalTurn.side === "A" ? partyALang.toUpperCase() : partyBLang.toUpperCase()})
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--vermilion)]">
+                  1-Click Sample Demo · Turn {rehearsalStep + 1} of {activeScenario.turns.length} ·{" "}
+                  <span className="text-[var(--ink)]">
+                    {nextRehearsalTurn.speakerName} ({nextRehearsalTurn.side === "A" ? partyALang.toUpperCase() : partyBLang.toUpperCase()})
+                  </span>
                 </p>
                 <p className="mt-1 font-serif text-[15px] italic text-[var(--ink)]">
                   “{nextRehearsalTurn.text}”
@@ -1415,9 +1510,12 @@ export default function AccordStage() {
                 type="button"
                 disabled={processingSide !== null || liveSide !== null}
                 onClick={() => void playNextRehearsalTurn()}
-                className="shrink-0 border border-[var(--ink)] bg-[var(--ink)] px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--paper-sheet)] transition hover:bg-transparent hover:text-[var(--ink)] disabled:opacity-45"
+                className="btn-accent-tactile inline-flex shrink-0 items-center gap-2 px-4 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.1em]"
               >
-                {processingSide ? "Interpreting…" : `Play Turn ${rehearsalStep + 1} →`}
+                <Play className="h-3.5 w-3.5 fill-current" />
+                <span>
+                  {processingSide ? "Interpreting…" : `Play Sample Turn ${rehearsalStep + 1}`}
+                </span>
               </button>
             </div>
           )}
@@ -1440,16 +1538,49 @@ export default function AccordStage() {
           {/* Clauses + Inline Vermilion Redlines */}
           <div className="flex-1">
             {terms.length === 0 && !processingSide ? (
-              <div className="py-12">
-                <p className="max-w-xl font-serif text-2xl font-normal leading-snug text-[var(--ink)]">
+              <div className="py-10">
+                <p className="max-w-xl font-serif text-[23px] font-normal leading-snug text-[var(--ink)]">
                   Speak in your own language. Every commitment is cross-checked
                   against the attached commercial document, priced for hidden
                   exposure, and redlined before either side agrees.
                 </p>
+
+                {/* First-Time Visitor 3-Step Interactive Guide */}
+                <div className="mt-6 grid gap-4 border-y border-[var(--rule)] py-4 sm:grid-cols-3">
+                  <div>
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--vermilion)]">
+                      01 · Speak or Try Demo
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
+                      Click <strong className="text-[var(--ink)]">Speak {partyALang.toUpperCase()}</strong> /{" "}
+                      <strong className="text-[var(--ink)]">Speak {partyBLang.toUpperCase()}</strong> above, type below it, or press{" "}
+                      <strong className="text-[var(--ink)]">Play Sample Turn 1</strong>.
+                    </p>
+                  </div>
+                  <div className="sm:border-l sm:border-[var(--rule)] sm:pl-4">
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ink)]">
+                      02 · Attach Your Contract
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
+                      Click <strong className="text-[var(--ink)]">Upload PDF / Photo</strong> to index your own quote or click{" "}
+                      <strong className="text-[var(--ink)]">+ New Deal</strong> for a blank table.
+                    </p>
+                  </div>
+                  <div className="sm:border-l sm:border-[var(--rule)] sm:pl-4">
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--forest)]">
+                      03 · Counter &amp; Seal
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
+                      Resolve redlines with voiced diplomatic counter-offers, then click{" "}
+                      <strong className="text-[var(--ink)]">Seal &amp; Export</strong> for a SHA-256 addendum.
+                    </p>
+                  </div>
+                </div>
+
                 {activeScenario && (
-                  <p className="mt-4 max-w-xl text-sm leading-relaxed text-[var(--ink-muted)]">
-                    <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--ink)]">
-                      Active Dossier:{" "}
+                  <p className="mt-4 max-w-2xl text-xs leading-relaxed text-[var(--ink-muted)]">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink)]">
+                      Sample Context:{" "}
                     </span>
                     {activeScenario.context}
                   </p>

@@ -31,6 +31,68 @@ export type TermCategory =
 
 export type TermStatus = "proposed" | "disputed" | "locked";
 
+export interface DocumentClause {
+  section: string;
+  topic: string;
+  verbatim: string;
+  implication: string;
+}
+
+export interface ReferenceDocument {
+  id: string;
+  fileName: string;
+  documentType: string;
+  currency: string;
+  declaredDealValue: number;
+  summary: string;
+  clauses: DocumentClause[];
+  source: "preset" | "uploaded";
+  uploadedAt: string;
+}
+
+export interface DocumentContradiction {
+  documentName: string;
+  section: string;
+  documentExcerpt: string;
+  spokenClaim: string;
+  conflictSummary: string;
+}
+
+export interface ExposureLineItem {
+  label: string;
+  estimatedAmount: number;
+  rationale: string;
+}
+
+export interface FinancialExposure {
+  currency: string;
+  dealTotal: number;
+  atRiskAmount: number;
+  percentOfDeal: number;
+  marginWarning: string;
+  breakdown: ExposureLineItem[];
+  sources: Array<{ title: string; url: string }>;
+  groundedWithSearch: boolean;
+  model: string;
+  latencyMs: number;
+}
+
+export type CounterOfferStance = "protect-margin" | "split-cost" | "inclusive-upgrade";
+
+export interface CounterOfferDraft {
+  stance: CounterOfferStance;
+  stanceLabel: string;
+  spokenForCounterparty: string;
+  meaningForOrigin: string;
+  revisedClauseA: string;
+  revisedClauseB: string;
+  projectedSavingsNote: string;
+  audioBase64?: string;
+  audioMimeType?: string;
+  model: string;
+  latencyMs: number;
+}
+
 export interface ClarificationOption {
   id: string;
   labelA: string;
@@ -48,6 +110,7 @@ export interface DisputeGuardAlert {
   riskProbability: number;
   confidence: number;
   category: string;
+  documentContradiction?: DocumentContradiction;
   options: ClarificationOption[];
   resolvedOptionId?: string;
   resolvedAt?: string;
@@ -75,7 +138,7 @@ export interface Utterance {
   originalText: string;
   translatedText: string;
   timestamp: string;
-  mode: "live-voice" | "rehearsal" | "typed";
+  mode: "live-voice" | "rehearsal" | "typed" | "counter-offer";
   audioBase64?: string;
   audioMimeType?: string;
 }
@@ -104,7 +167,14 @@ export interface CalibratedAudit {
 export interface TelemetryEntry {
   id: string;
   timestamp: string;
-  stage: "live-translate" | "accord-compiler" | "decision-guard" | "voice-synthesis";
+  stage:
+    | "live-translate"
+    | "accord-compiler"
+    | "decision-guard"
+    | "voice-synthesis"
+    | "document-ingest"
+    | "financial-exposure"
+    | "counter-offer";
   model: string;
   latencyMs: number;
   detail: string;
@@ -128,6 +198,7 @@ export interface NegotiationScenario {
   partyBRole: string;
   partyBLang: string;
   context: string;
+  referenceDocument: ReferenceDocument;
   turns: ScenarioTurn[];
 }
 
@@ -139,10 +210,13 @@ export interface RoomSnapshot {
   partyAName: string;
   partyBName: string;
   scenarioId: string;
+  referenceDocument: ReferenceDocument | null;
   utterances: Utterance[];
   terms: BilingualTerm[];
   audit: CalibratedAudit | null;
+  exposure: FinancialExposure | null;
   peakRisk: number;
+  protectedAmount: number;
   locked: boolean;
   lockedAt?: string;
   updatedAt: string;

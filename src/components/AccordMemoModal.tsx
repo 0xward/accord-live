@@ -1,7 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import type { BilingualTerm, CalibratedAudit } from "@/lib/types";
+import { useEffect, useMemo, useState } from "react";
+import type {
+  BilingualTerm,
+  CalibratedAudit,
+  FinancialExposure,
+  ReferenceDocument,
+} from "@/lib/types";
 
 interface AccordMemoModalProps {
   open: boolean;
@@ -10,9 +15,12 @@ interface AccordMemoModalProps {
   partyBName: string;
   partyALangLabel: string;
   partyBLangLabel: string;
+  referenceDocument: ReferenceDocument | null;
   terms: BilingualTerm[];
   audit: CalibratedAudit | null;
+  exposure: FinancialExposure | null;
   peakRisk: number;
+  protectedAmount: number;
   savingToArchive: boolean;
   savedAccordId: string | null;
   authFallbackUrl: string | null;
@@ -21,25 +29,52 @@ interface AccordMemoModalProps {
   onSaveArchive: () => void;
 }
 
+function formatMoney(amount: number, currency = "USD"): string {
+  const safeCurrency = /^[A-Z]{3}$/.test(currency) ? currency : "USD";
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: safeCurrency,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return `${currency} ${Math.round(amount).toLocaleString("en-US")}`;
+  }
+}
+
 export function buildBilingualMarkdown(params: {
   title: string;
   partyAName: string;
   partyBName: string;
   partyALangLabel: string;
   partyBLangLabel: string;
+  referenceDocument: ReferenceDocument | null;
   terms: BilingualTerm[];
   peakRisk: number;
   residualRisk: number;
+  protectedAmount: number;
+  currency: string;
+  sha256Seal: string;
+  sealedAt: string;
 }): string {
   const caughtCount = params.terms.filter((t) => Boolean(t.guard)).length;
+  const conflicts = params.terms.filter((t) => Boolean(t.guard?.documentContradiction));
+
   const lines = [
-    `# Verified Bilingual Accord — ${params.title}`,
+    `# Tamper-Evident Bilingual Accord Addendum — ${params.title}`,
     "",
     `- **Party A (${params.partyALangLabel}):** ${params.partyAName}`,
     `- **Party B (${params.partyBLangLabel}):** ${params.partyBName}`,
+    ...(params.referenceDocument
+      ? [
+          `- **Attached Reference Document:** ${params.referenceDocument.fileName} (${params.referenceDocument.documentType}, ${formatMoney(params.referenceDocument.declaredDealValue, params.referenceDocument.currency)})`,
+        ]
+      : []),
     `- **Calibrated Misunderstanding Risk:** ${Math.round(params.peakRisk * 100)}% peak → ${Math.round(params.residualRisk * 100)}% residual`,
+    `- **Financial Exposure Protected:** ${formatMoney(params.protectedAmount, params.currency)}`,
     `- **Ambiguities Caught & Addressed:** ${caughtCount}`,
-    `- **Verified At:** ${new Date().toISOString()}`,
+    `- **SHA-256 Verification Seal:** \`${params.sha256Seal || "pending"}\``,
+    `- **Sealed At (UTC):** ${params.sealedAt}`,
     "",
     "## Agreed Bilingual Terms",
     "",
@@ -50,9 +85,21 @@ export function buildBilingualMarkdown(params: {
         `| §${String(idx + 1).padStart(2, "0")} ${term.category} | **${term.titleA}:** ${term.valueA} | **${term.titleB}:** ${term.valueB} | ${term.status.toUpperCase()} |`,
     ),
     "",
-    "## Ambiguities Intercepted by Dispute Guard",
-    "",
   ];
+
+  if (conflicts.length > 0) {
+    lines.push("## Spoken-vs-Document Conflict Resolution Log", "");
+    for (const term of conflicts) {
+      const c = term.guard?.documentContradiction;
+      if (!c) continue;
+      lines.push(
+        `- **${c.documentName} (${c.section})**: Written document stated *"${c.documentExcerpt}"* vs. spoken claim *"${c.spokenClaim}"*. **Variance:** ${c.conflictSummary} **Final Locked Clause (${params.partyBLangLabel}):** ${term.valueB}`,
+      );
+    }
+    lines.push("");
+  }
+
+  lines.push("## Ambiguities Intercepted by Dispute Guard", "");
 
   const guarded = params.terms.filter((t) => Boolean(t.guard));
   if (guarded.length === 0) {
@@ -77,9 +124,12 @@ export default function AccordMemoModal({
   partyBName,
   partyALangLabel,
   partyBLangLabel,
+  referenceDocument,
   terms,
   audit,
+  exposure,
   peakRisk,
+  protectedAmount,
   savingToArchive,
   savedAccordId,
   authFallbackUrl,
@@ -88,15 +138,89 @@ export default function AccordMemoModal({
   onSaveArchive,
 }: AccordMemoModalProps) {
   const [copied, setCopied] = useState(false);
-
-  if (!open) return null;
+  const [sealHash, setSealHash] = useState<string>("");
+  const [sealedAt, setSealedAt] = useState<string>("");
 
   const residualRisk = audit?.overallRisk ?? 0.08;
   const effectivePeak = Math.max(peakRisk, residualRisk);
+  const currency = exposure?.currency ?? referenceDocument?.currency ?? "USD";
+
+  const canonicalPayload = useMemo(
+    () =>
+      JSON.stringify({
+        title,
+        partyAName,
+        partyBName,
+        partyALangLabel,
+        partyBLangLabel,
+        referenceDocument: referenceDocument
+          ? {
+              fileName: referenceDocument.fileName,
+              declaredDealValue: referenceDocument.declaredDealValue,
+              currency: referenceDocument.currency,
+            }
+          : null,
+        peakRisk: Number(effectivePeak.toFixed(3)),
+        residualRisk: Number(residualRisk.toFixed(3)),
+        protectedAmount: Math.round(protectedAmount),
+        terms: terms.map((t) => ({
+          id: t.id,
+          category: t.category,
+          titleA: t.titleA,
+          valueA: t.valueA,
+          titleB: t.titleB,
+          valueB: t.valueB,
+          status: t.status,
+          resolvedOptionId: t.guard?.resolvedOptionId ?? null,
+          documentSection: t.guard?.documentContradiction?.section ?? null,
+        })),
+      }),
+    [
+      title,
+      partyAName,
+      partyBName,
+      partyALangLabel,
+      partyBLangLabel,
+      referenceDocument,
+      effectivePeak,
+      residualRisk,
+      protectedAmount,
+      terms,
+    ],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    const stamp = new Date().toISOString();
+    setSealedAt(stamp);
+
+    async function computeSeal() {
+      try {
+        const encoded = new TextEncoder().encode(`${canonicalPayload}|${stamp.slice(0, 16)}`);
+        const digestBuffer = await crypto.subtle.digest("SHA-256", encoded);
+        const hex = Array.from(new Uint8Array(digestBuffer))
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join("");
+        if (!cancelled) setSealHash(hex);
+      } catch {
+        if (!cancelled) setSealHash("unavailable-in-non-secure-context");
+      }
+    }
+
+    void computeSeal();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, canonicalPayload]);
+
+  if (!open) return null;
+
   const resolvedCount = terms.filter((t) => Boolean(t.guard?.resolvedOptionId)).length;
   const unresolvedCount = terms.filter(
     (t) => t.status === "disputed" && !t.guard?.resolvedOptionId,
   ).length;
+  const documentConflicts = terms.filter((t) => Boolean(t.guard?.documentContradiction));
 
   const markdown = buildBilingualMarkdown({
     title,
@@ -104,9 +228,14 @@ export default function AccordMemoModal({
     partyBName,
     partyALangLabel,
     partyBLangLabel,
+    referenceDocument,
     terms,
     peakRisk: effectivePeak,
     residualRisk,
+    protectedAmount,
+    currency,
+    sha256Seal: sealHash,
+    sealedAt: sealedAt || new Date().toISOString(),
   });
 
   const handleCopy = async () => {
@@ -137,7 +266,7 @@ export default function AccordMemoModal({
         <div className="flex items-start justify-between gap-4 border-b border-[var(--rule-strong)] px-8 py-6">
           <div>
             <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--forest)]">
-              Verified Bilingual Memorandum of Accord
+              Tamper-Evident Bilateral Contract Addendum
             </p>
             <h2 className="mt-1.5 font-serif text-3xl font-normal tracking-tight text-[var(--ink)]">
               {title}
@@ -145,6 +274,11 @@ export default function AccordMemoModal({
             <p className="mt-1 text-xs text-[var(--ink-muted)]">
               Between <strong className="font-medium text-[var(--ink)]">{partyAName}</strong> ({partyALangLabel}) and{" "}
               <strong className="font-medium text-[var(--ink)]">{partyBName}</strong> ({partyBLangLabel})
+              {referenceDocument && (
+                <>
+                  {" · "}Ref: <strong className="font-medium text-[var(--ink)]">{referenceDocument.fileName}</strong>
+                </>
+              )}
             </p>
           </div>
           <button
@@ -158,34 +292,42 @@ export default function AccordMemoModal({
 
         {/* Body */}
         <div className="flex-1 space-y-6 overflow-y-auto px-8 py-6">
-          {/* Risk Ledger Row */}
-          <div className="grid grid-cols-3 divide-x divide-[var(--rule)] border-y border-[var(--rule)] py-4">
-            <div className="pr-4">
+          {/* 4-Column Risk & Financial Ledger Row */}
+          <div className="grid gap-y-4 divide-[var(--rule)] border-y border-[var(--rule)] py-4 sm:grid-cols-4 sm:divide-x">
+            <div className="sm:pr-4">
               <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
                 Calibrated Drift Risk
               </p>
               <p className="mt-1 font-mono text-xl tabular">
                 <span className="text-[var(--vermilion)]">{Math.round(effectivePeak * 100)}%</span>
-                <span className="mx-2 text-[var(--ink-faint)]">→</span>
+                <span className="mx-1.5 text-[var(--ink-faint)]">→</span>
                 <span className="font-semibold text-[var(--forest)]">
                   {Math.round(residualRisk * 100)}%
                 </span>
               </p>
             </div>
-            <div className="px-4">
+            <div className="sm:px-4">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
+                Exposure Protected
+              </p>
+              <p className="mt-1 font-mono text-xl font-semibold text-[var(--forest)] tabular">
+                {formatMoney(protectedAmount, currency)}
+              </p>
+            </div>
+            <div className="sm:px-4">
               <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
                 Traps Intercepted
               </p>
               <p className="mt-1 font-mono text-xl font-semibold text-[var(--ink)] tabular">
                 {resolvedCount} resolved
                 {unresolvedCount > 0 && (
-                  <span className="ml-2 text-xs font-normal text-[var(--vermilion)]">
+                  <span className="ml-1.5 text-xs font-normal text-[var(--vermilion)]">
                     ({unresolvedCount} open)
                   </span>
                 )}
               </p>
             </div>
-            <div className="pl-4">
+            <div className="sm:pl-4">
               <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)]">
                 Deal Readiness
               </p>
@@ -194,6 +336,74 @@ export default function AccordMemoModal({
               </p>
             </div>
           </div>
+
+          {/* Upgrade 4: Cryptographic SHA-256 Verification Seal */}
+          <div className="border border-[var(--rule-strong)] bg-[var(--paper-verified)]/70 px-4 py-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--forest)]">
+                Cryptographic SHA-256 Verification Seal
+              </span>
+              <span className="font-mono text-[10px] text-[var(--ink-muted)] tabular">
+                Sealed {sealedAt ? sealedAt.replace("T", " ").slice(0, 19) + " UTC" : "now"}
+              </span>
+            </div>
+            <p className="mt-1.5 break-all font-mono text-[11px] text-[var(--ink)] select-all">
+              {sealHash || "Computing SHA-256 digest…"}
+            </p>
+          </div>
+
+          {/* Spoken-vs-Document Conflict Resolution Log */}
+          {documentConflicts.length > 0 && (
+            <div>
+              <p className="border-b border-[var(--rule-strong)] pb-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--vermilion)]">
+                Spoken-vs-Document Conflict Resolution Log ({documentConflicts.length})
+              </p>
+              <div className="divide-y divide-[var(--rule)]">
+                {documentConflicts.map((term) => {
+                  const conflict = term.guard?.documentContradiction;
+                  if (!conflict) return null;
+                  return (
+                    <div key={`conflict-${term.id}`} className="py-3.5 text-xs">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.12em]">
+                        <span className="font-semibold text-[var(--ink)]">
+                          {conflict.documentName} · {conflict.section}
+                        </span>
+                        <span
+                          className={
+                            term.guard?.resolvedOptionId
+                              ? "text-[var(--forest)]"
+                              : "text-[var(--vermilion)]"
+                          }
+                        >
+                          {term.guard?.resolvedOptionId ? "Resolved & Sealed ✓" : "Unresolved"}
+                        </span>
+                      </div>
+                      <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                        <p className="text-[var(--ink-muted)]">
+                          <span className="font-mono text-[10px] uppercase text-[var(--ink-faint)]">
+                            Written:{" "}
+                          </span>
+                          “{conflict.documentExcerpt}”
+                        </p>
+                        <p className="italic text-[var(--ink-muted)]">
+                          <span className="font-mono text-[10px] not-italic uppercase text-[var(--vermilion)]">
+                            Spoken:{" "}
+                          </span>
+                          “{conflict.spokenClaim}”
+                        </p>
+                      </div>
+                      <p className="mt-2 border-l-2 border-[var(--forest)] pl-3 text-[var(--ink)]">
+                        <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--forest)]">
+                          Final Binding Resolution:{" "}
+                        </span>
+                        {term.valueB}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Bilingual Clauses Table */}
           <div>
@@ -275,7 +485,7 @@ export default function AccordMemoModal({
               onClick={handleCopy}
               className="text-[var(--ink)] underline decoration-[var(--rule-strong)] underline-offset-4 hover:decoration-[var(--ink)]"
             >
-              {copied ? "Copied Markdown ✓" : "Copy Markdown"}
+              {copied ? "Copied Addendum ✓" : "Copy Addendum"}
             </button>
             <button
               type="button"

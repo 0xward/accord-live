@@ -1,17 +1,30 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { auditNegotiationDecisions, resolveApiKey } from "@/lib/gemini";
-import type { BilingualTerm, TelemetryEntry, Utterance } from "@/lib/types";
+import {
+  auditNegotiationDecisions,
+  calculateFinancialExposure,
+  resolveApiKey,
+} from "@/lib/gemini";
+import type {
+  BilingualTerm,
+  ReferenceDocument,
+  TelemetryEntry,
+  Utterance,
+} from "@/lib/types";
 
 export const runtime = "nodejs";
 
 const ResolveSchema = z.object({
   termId: z.string().min(1).max(120),
   optionId: z.string().min(1).max(120),
+  customValueA: z.string().max(800).optional(),
+  customValueB: z.string().max(800).optional(),
+  dealTitle: z.string().max(160).optional().default("Bilateral Deal"),
   partyALang: z.string().min(2).max(16),
   partyBLang: z.string().min(2).max(16),
   utterances: z.array(z.any()).max(40).default([]),
   terms: z.array(z.any()).max(20),
+  referenceDocument: z.any().nullable().optional(),
 });
 
 export async function POST(request: Request) {
@@ -44,9 +57,25 @@ export async function POST(request: Request) {
   const data = parsed.data;
   const terms = data.terms as BilingualTerm[];
   const utterances = data.utterances as Utterance[];
+  const referenceDocument = (data.referenceDocument as ReferenceDocument | null) ?? null;
 
   const updatedTerms = terms.map((term) => {
     if (term.id !== data.termId || !term.guard) return term;
+
+    if (data.customValueA && data.customValueB) {
+      return {
+        ...term,
+        valueA: data.customValueA,
+        valueB: data.customValueB,
+        status: "locked" as const,
+        guard: {
+          ...term.guard,
+          resolvedOptionId: data.optionId,
+          resolvedAt: new Date().toISOString(),
+        },
+      };
+    }
+
     const chosen = term.guard.options.find((opt) => opt.id === data.optionId);
     if (!chosen) return term;
 
@@ -64,14 +93,22 @@ export async function POST(request: Request) {
   });
 
   try {
-    // Re-run gemini-decision-2 at runtime to mathematically verify risk drop after clarification
-    const audit = await auditNegotiationDecisions({
-      apiKey,
-      partyALang: data.partyALang,
-      partyBLang: data.partyBLang,
-      utterances,
-      terms: updatedTerms,
-    });
+    const [audit, exposure] = await Promise.all([
+      auditNegotiationDecisions({
+        apiKey,
+        partyALang: data.partyALang,
+        partyBLang: data.partyBLang,
+        utterances,
+        terms: updatedTerms,
+        referenceDocument,
+      }),
+      calculateFinancialExposure({
+        apiKey,
+        dealTitle: data.dealTitle,
+        terms: updatedTerms,
+        referenceDocument,
+      }),
+    ]);
 
     const telemetry: TelemetryEntry = {
       id: `tel-resolve-${Date.now()}`,
@@ -79,12 +116,13 @@ export async function POST(request: Request) {
       stage: "decision-guard",
       model: audit.model,
       latencyMs: audit.latencyMs,
-      detail: `Re-verified after guard resolution · Residual Risk ${Math.round(audit.overallRisk * 100)}%`,
+      detail: `Re-verified after resolution · Residual Risk ${Math.round(audit.overallRisk * 100)}%`,
     };
 
     return NextResponse.json({
       terms: updatedTerms,
       audit,
+      exposure,
       telemetry,
     });
   } catch (err) {

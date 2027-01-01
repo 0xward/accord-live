@@ -2,26 +2,34 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   auditNegotiationDecisions,
+  calculateFinancialExposure,
   extractAndTranslateTurn,
   resolveApiKey,
   synthesizeSpeechTurn,
 } from "@/lib/gemini";
-import type { BilingualTerm, TelemetryEntry, Utterance } from "@/lib/types";
+import type {
+  BilingualTerm,
+  ReferenceDocument,
+  TelemetryEntry,
+  Utterance,
+} from "@/lib/types";
 
 export const runtime = "nodejs";
 
 const ProcessTurnSchema = z.object({
   side: z.enum(["A", "B"]),
+  dealTitle: z.string().min(1).max(160).optional().default("Bilateral Deal"),
   partyALang: z.string().min(2).max(16),
   partyBLang: z.string().min(2).max(16),
   partyAName: z.string().min(1).max(80),
   partyBName: z.string().min(1).max(80),
   utteranceText: z.string().min(1).max(2000),
   existingTranslatedText: z.string().max(2000).optional(),
-  mode: z.enum(["live-voice", "rehearsal", "typed"]).default("typed"),
+  mode: z.enum(["live-voice", "rehearsal", "typed", "counter-offer"]).default("typed"),
   synthesizeAudio: z.boolean().optional().default(true),
   priorUtterances: z.array(z.any()).max(40).default([]),
   existingTerms: z.array(z.any()).max(20).default([]),
+  referenceDocument: z.any().nullable().optional(),
 });
 
 export async function POST(request: Request) {
@@ -59,10 +67,11 @@ export async function POST(request: Request) {
 
   const priorUtterances = data.priorUtterances as Utterance[];
   const existingTerms = data.existingTerms as BilingualTerm[];
+  const referenceDocument = (data.referenceDocument as ReferenceDocument | null) ?? null;
   const telemetry: TelemetryEntry[] = [];
 
   try {
-    // Stage 1: Bilingual Accord Compiler (gemini-helium via Interactions API)
+    // Stage 1: Bilingual Accord Compiler + Spoken-vs-Document Contradiction Check (gemini-helium)
     const compiled = await extractAndTranslateTurn({
       apiKey,
       partyALang: data.partyALang,
@@ -75,7 +84,12 @@ export async function POST(request: Request) {
       utteranceId,
       priorUtterances,
       existingTerms,
+      referenceDocument,
     });
+
+    const contradictionCount = compiled.terms.filter(
+      (t) => Boolean(t.guard?.documentContradiction),
+    ).length;
 
     telemetry.push({
       id: `tel-compile-${Date.now()}`,
@@ -83,7 +97,9 @@ export async function POST(request: Request) {
       stage: "accord-compiler",
       model: compiled.model,
       latencyMs: compiled.latencyMs,
-      detail: `Compiled ${compiled.terms.length} bilingual terms`,
+      detail: `Compiled ${compiled.terms.length} bilingual clauses${
+        contradictionCount > 0 ? ` · ${contradictionCount} Spoken-vs-Document conflict(s)` : ""
+      }`,
     });
 
     const newUtterance: Utterance = {
@@ -99,14 +115,21 @@ export async function POST(request: Request) {
 
     const allUtterances = [...priorUtterances, newUtterance];
 
-    // Stage 2 (parallel): Calibrated Misunderstanding Guard (gemini-decision-2) + optional translated voice synthesis
-    const [audit, tts] = await Promise.all([
+    // Stage 2 (parallel): Calibrated Decision API (gemini-decision-2) + Live Financial Exposure (Google Search) + TTS
+    const [audit, exposure, tts] = await Promise.all([
       auditNegotiationDecisions({
         apiKey,
         partyALang: data.partyALang,
         partyBLang: data.partyBLang,
         utterances: allUtterances,
         terms: compiled.terms,
+        referenceDocument,
+      }),
+      calculateFinancialExposure({
+        apiKey,
+        dealTitle: data.dealTitle,
+        terms: compiled.terms,
+        referenceDocument,
       }),
       data.synthesizeAudio && data.mode !== "live-voice"
         ? synthesizeSpeechTurn({
@@ -127,6 +150,19 @@ export async function POST(request: Request) {
       detail: `Evaluated 7 calibrated criteria · Risk ${Math.round(audit.overallRisk * 100)}% (${audit.outputTokens} out tok)`,
     });
 
+    if (exposure) {
+      telemetry.push({
+        id: `tel-exp-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        stage: "financial-exposure",
+        model: exposure.model,
+        latencyMs: exposure.latencyMs,
+        detail: `${exposure.currency} ${exposure.atRiskAmount.toLocaleString()} at risk (${exposure.percentOfDeal}% of deal)${
+          exposure.groundedWithSearch ? " · Google Search grounded" : ""
+        }`,
+      });
+    }
+
     if (tts) {
       newUtterance.audioBase64 = tts.audioBase64;
       newUtterance.audioMimeType = tts.mimeType;
@@ -140,44 +176,14 @@ export async function POST(request: Request) {
       });
     }
 
-    // Calibrate each Dispute Guard alert with the Decision API's real probabilities
-    const signalByCategory: Record<string, { probability: number; confidence: number }> = {
-      delivery: audit.signals.find((s) => s.key === "delivery_incoterm_risk") ?? {
-        probability: audit.overallRisk,
-        confidence: audit.readinessConfidence,
-      },
-      payment: audit.signals.find((s) => s.key === "payment_refund_risk") ?? {
-        probability: audit.overallRisk,
-        confidence: audit.readinessConfidence,
-      },
-      timeline: audit.signals.find((s) => s.key === "timeline_mismatch") ?? {
-        probability: audit.overallRisk,
-        confidence: audit.readinessConfidence,
-      },
-      scope: audit.signals.find((s) => s.key === "hidden_cost_scope_trap") ?? {
-        probability: audit.overallRisk,
-        confidence: audit.readinessConfidence,
-      },
-      warranty: audit.signals.find((s) => s.key === "hidden_cost_scope_trap") ?? {
-        probability: audit.overallRisk,
-        confidence: audit.readinessConfidence,
-      },
-      price: audit.signals.find((s) => s.key === "payment_refund_risk") ?? {
-        probability: audit.overallRisk,
-        confidence: audit.readinessConfidence,
-      },
-      quantity: audit.signals.find((s) => s.key === "semantic_drift") ?? {
-        probability: audit.overallRisk,
-        confidence: audit.readinessConfidence,
-      },
-    };
+    // Calibrate each Dispute Guard alert with Decision API probabilities
+    const docConflictSignal = audit.signals.find((s) => s.key === "document_contradiction");
+    const semanticSignal = audit.signals.find((s) => s.key === "semantic_drift");
 
     const calibratedTerms = compiled.terms.map((term) => {
       if (!term.guard) return term;
-      const matched = signalByCategory[term.category];
-      const semanticSignal = audit.signals.find((s) => s.key === "semantic_drift");
       const calibratedProb = Math.max(
-        matched?.probability ?? 0,
+        term.guard.documentContradiction ? docConflictSignal?.probability ?? 0 : 0,
         semanticSignal?.probability ?? 0,
         audit.overallRisk,
       );
@@ -187,7 +193,10 @@ export async function POST(request: Request) {
           ...term.guard,
           riskProbability: Number(calibratedProb.toFixed(2)),
           confidence: Number(
-            Math.max(matched?.confidence ?? 0.75, audit.readinessConfidence).toFixed(2),
+            Math.max(
+              docConflictSignal?.confidence ?? 0.75,
+              audit.readinessConfidence,
+            ).toFixed(2),
           ),
         },
       };
@@ -197,6 +206,7 @@ export async function POST(request: Request) {
       utterance: newUtterance,
       terms: calibratedTerms,
       audit,
+      exposure,
       telemetry,
     });
   } catch (err) {

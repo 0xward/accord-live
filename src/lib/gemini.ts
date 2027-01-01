@@ -3,7 +3,12 @@ import type {
   BilingualTerm,
   CalibratedAudit,
   CalibratedSignal,
+  CounterOfferDraft,
+  CounterOfferStance,
+  DocumentContradiction,
+  FinancialExposure,
   PartySide,
+  ReferenceDocument,
   Utterance,
 } from "./types";
 import { SUPPORTED_LANGUAGES } from "./types";
@@ -81,6 +86,111 @@ export async function mintLiveTranslateToken(params: {
   };
 }
 
+/**
+ * Multimodal Reference Document Ingestor (PDF, Image, or Text) via gemini-helium Interactions API.
+ */
+const DOC_INGEST_SCHEMA = {
+  type: "object",
+  properties: {
+    documentType: { type: "string" },
+    currency: { type: "string", description: "3-letter ISO currency code such as USD, EUR, JPY, or IDR." },
+    declaredDealValue: { type: "number", description: "Total commercial value declared in the document (in USD equivalent if foreign)." },
+    summary: { type: "string" },
+    clauses: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          section: { type: "string", description: "Section reference, e.g. '§1', 'Clause 3', or 'Line 2'." },
+          topic: { type: "string" },
+          verbatim: { type: "string", description: "Concise exact or faithfully extracted wording from the document." },
+          implication: { type: "string", description: "Practical commercial/financial liability implication." },
+        },
+        required: ["section", "topic", "verbatim", "implication"],
+      },
+    },
+  },
+  required: ["documentType", "currency", "declaredDealValue", "summary", "clauses"],
+};
+
+export async function ingestReferenceDocument(params: {
+  apiKey: string;
+  fileName: string;
+  mimeType: string;
+  base64Data?: string;
+  textContent?: string;
+}): Promise<{ document: ReferenceDocument; latencyMs: number; model: string }> {
+  const started = Date.now();
+  const ai = new GoogleGenAI({ apiKey: params.apiKey });
+
+  const instructionText = [
+    `Analyze the attached commercial document ("${params.fileName}") for a cross-language negotiation table.`,
+    "Extract 3 to 8 binding commercial clauses (pricing, Incoterms/shipping, timelines, deposits/refunds, scope/IP, warranties, or exclusions) with exact section labels so spoken negotiations can be audited against this document in real time.",
+    "Also estimate declaredDealValue as a number in the primary currency (default USD if ambiguous).",
+  ].join("\n");
+
+  const inputParts: Array<Record<string, unknown>> = [];
+  if (params.base64Data && params.mimeType.startsWith("image/")) {
+    inputParts.push({
+      type: "image",
+      data: params.base64Data,
+      mime_type: params.mimeType,
+    });
+  } else if (params.base64Data && params.mimeType === "application/pdf") {
+    inputParts.push({
+      type: "document",
+      data: params.base64Data,
+      mime_type: "application/pdf",
+    });
+  } else if (params.textContent) {
+    inputParts.push({
+      type: "text",
+      text: `Document content (${params.fileName}):\n${params.textContent.slice(0, 18000)}`,
+    });
+  }
+
+  inputParts.push({ type: "text", text: instructionText });
+
+  const interaction = await ai.interactions.create({
+    model: COMPILER_MODEL,
+    input: inputParts as never,
+    response_format: {
+      type: "text",
+      mime_type: "application/json",
+      schema: DOC_INGEST_SCHEMA,
+    },
+  });
+
+  const rawText = interaction.output_text;
+  if (!rawText) {
+    throw new Error("Gemini document ingestor returned an empty response.");
+  }
+
+  const parsed = JSON.parse(rawText) as {
+    documentType: string;
+    currency: string;
+    declaredDealValue: number;
+    summary: string;
+    clauses: ReferenceDocument["clauses"];
+  };
+
+  return {
+    document: {
+      id: `doc-${Date.now()}`,
+      fileName: params.fileName,
+      documentType: parsed.documentType || "Commercial Document",
+      currency: parsed.currency || "USD",
+      declaredDealValue: Number(parsed.declaredDealValue) || 0,
+      summary: parsed.summary || "",
+      clauses: (parsed.clauses ?? []).slice(0, 8),
+      source: "uploaded",
+      uploadedAt: new Date().toISOString(),
+    },
+    latencyMs: Date.now() - started,
+    model: COMPILER_MODEL,
+  };
+}
+
 export interface CompiledTurnResult {
   translatedText: string;
   terms: BilingualTerm[];
@@ -111,29 +221,31 @@ const COMPILER_RESPONSE_SCHEMA = {
             type: "string",
             enum: ["price", "quantity", "timeline", "delivery", "payment", "warranty", "scope"],
           },
-          titleA: { type: "string", description: "Short term label in Party A's language." },
-          titleB: { type: "string", description: "Short term label in Party B's language." },
-          valueA: { type: "string", description: "Concise current value/obligation in Party A's language." },
-          valueB: { type: "string", description: "Concise current value/obligation in Party B's language." },
+          titleA: { type: "string" },
+          titleB: { type: "string" },
+          valueA: { type: "string" },
+          valueB: { type: "string" },
           status: {
             type: "string",
             enum: ["proposed", "disputed", "locked"],
           },
           originalQuote: { type: "string" },
           translatedQuote: { type: "string" },
-          hasAmbiguity: {
-            type: "boolean",
-            description:
-              "True if this term currently contains an unresolved translation drift, unspoken cost, conflicting expectation, or vague obligation between Party A and Party B.",
-          },
+          hasAmbiguity: { type: "boolean" },
           guardHeadlineA: { type: "string" },
           guardHeadlineB: { type: "string" },
           guardWhyA: { type: "string" },
           guardWhyB: { type: "string" },
+          contradictsDocument: {
+            type: "boolean",
+            description: "True if a spoken statement directly contradicts or omits a binding clause in the attached Reference Document.",
+          },
+          documentSection: { type: "string", description: "Exact section label from the Reference Document (e.g. 'Quote §2')." },
+          documentExcerpt: { type: "string", description: "Short verbatim excerpt from the Reference Document clause being contradicted." },
+          spokenClaim: { type: "string", description: "Short quote or paraphrase of the contradicting spoken claim." },
+          conflictSummary: { type: "string", description: "1-sentence explanation of the Spoken vs Document contradiction." },
           options: {
             type: "array",
-            description:
-              "If hasAmbiguity is true, provide exactly 2 concrete, mutually exclusive bilingual clarifications the parties can choose from to eliminate the trap.",
             items: {
               type: "object",
               properties: {
@@ -180,6 +292,11 @@ interface RawCompiledTerm {
   guardHeadlineB?: string;
   guardWhyA?: string;
   guardWhyB?: string;
+  contradictsDocument?: boolean;
+  documentSection?: string;
+  documentExcerpt?: string;
+  spokenClaim?: string;
+  conflictSummary?: string;
   options?: Array<{
     id: string;
     labelA: string;
@@ -201,6 +318,7 @@ export async function extractAndTranslateTurn(params: {
   utteranceId: string;
   priorUtterances: Utterance[];
   existingTerms: BilingualTerm[];
+  referenceDocument?: ReferenceDocument | null;
 }): Promise<CompiledTurnResult> {
   const started = Date.now();
   const ai = new GoogleGenAI({ apiKey: params.apiKey });
@@ -223,27 +341,39 @@ export async function extractAndTranslateTurn(params: {
     .map((t) => `- [${t.id}] LOCKED: ${t.titleB} = "${t.valueB}" / "${t.valueA}"`)
     .join("\n");
 
+  const docBlock = params.referenceDocument
+    ? [
+        `Attached Reference Document: "${params.referenceDocument.fileName}" (${params.referenceDocument.documentType}, Deal Value: ${params.referenceDocument.currency} ${params.referenceDocument.declaredDealValue})`,
+        ...params.referenceDocument.clauses.map(
+          (c) => `- [${c.section}] (${c.topic}): "${c.verbatim}" — Implication: ${c.implication}`,
+        ),
+        "",
+      ].join("\n")
+    : "";
+
   const prompt = [
-    "You are the bilingual Accord Compiler inside AccordLive, a cross-language commercial negotiation room.",
+    "You are the bilingual Accord Compiler inside AccordLive, a cross-language commercial negotiation table.",
     `Party A (${params.partyAName}) speaks ${langA} (${params.partyALang}).`,
     `Party B (${params.partyBName}) speaks ${langB} (${params.partyBLang}).`,
     "",
+    docBlock,
     historyText ? `Prior conversation:\n${historyText}\n` : "This is the first utterance of the negotiation.\n",
     lockedTermsNote
-      ? `Already LOCKED terms (preserve status="locked" and their values unless explicitly renegotiated):\n${lockedTermsNote}\n`
+      ? `Already LOCKED terms (preserve status="locked" and values unless explicitly renegotiated):\n${lockedTermsNote}\n`
       : "",
     `Latest utterance from Party ${params.side} (${speakerName}, speaking ${speakerLang}):`,
     `"${params.utteranceText}"`,
     params.existingTranslatedText
-      ? `Real-time interpreter translation already produced (${targetLang}): "${params.existingTranslatedText}"`
+      ? `Live interpreter translation already produced (${targetLang}): "${params.existingTranslatedText}"`
       : `Translate this utterance faithfully into ${targetLang}.`,
     "",
     "Instructions:",
-    `1. Return translatedText in ${targetLang} (if a live interpreter translation was provided, refine only if needed to preserve exact commercial precision).`,
-    `2. Maintain a clean, deduplicated list of 2 to 7 structured deal terms in BOTH ${langA} (titleA/valueA) and ${langB} (titleB/valueB).`,
-    "3. Actively detect real cross-language commercial traps: e.g., dispatch/ready-to-ship vs door-to-door delivery, FOB vs DDP customs duties, currency conversion drift, non-refundable deposits, vague revision caps, IP ownership timing, utility inclusions, or early termination.",
-    "4. When a term has an unresolved ambiguity or mismatch between what Party A meant and what Party B expects, set status='disputed', hasAmbiguity=true, write concise bilingual guardHeadline/guardWhy, and provide exactly 2 concrete, mutually exclusive bilingual clarification options.",
-    "5. If a later utterance explicitly resolves a prior ambiguity without remaining conflict, update the term's value and set status='proposed' and hasAmbiguity=false.",
+    `1. Return translatedText in ${targetLang} preserving exact numbers, currencies, and obligations.`,
+    `2. Maintain 2 to 7 deduplicated structured deal terms in BOTH ${langA} (titleA/valueA) and ${langB} (titleB/valueB).`,
+    "3. Actively detect cross-language traps AND cross-check EVERY spoken statement against the Attached Reference Document (if present).",
+    "4. If a spoken statement contradicts or diverges from a clause in the Reference Document (e.g., speaker assumes delivered/DDP or unlimited revisions or included utilities while the document says FOB, 3 rounds, or tenant-paid), set hasAmbiguity=true, status='disputed', contradictsDocument=true, and populate documentSection, documentExcerpt, spokenClaim, and conflictSummary!",
+    "5. For every term with hasAmbiguity=true, provide exactly 2 concrete, mutually exclusive bilingual clarification options in options[].",
+    "6. If a later utterance explicitly resolves a prior ambiguity without remaining conflict, update the value and set status='proposed' and hasAmbiguity=false.",
   ].join("\n");
 
   const interaction = await ai.interactions.create({
@@ -288,15 +418,34 @@ export async function extractAndTranslateTurn(params: {
     };
 
     if (item.hasAmbiguity && Array.isArray(item.options) && item.options.length >= 2) {
+      let documentContradiction: DocumentContradiction | undefined;
+      if (
+        item.contradictsDocument &&
+        params.referenceDocument &&
+        item.documentSection &&
+        item.documentExcerpt
+      ) {
+        documentContradiction = {
+          documentName: params.referenceDocument.fileName,
+          section: item.documentSection,
+          documentExcerpt: item.documentExcerpt,
+          spokenClaim: item.spokenClaim || item.originalQuote,
+          conflictSummary:
+            item.conflictSummary ||
+            "Spoken expectation diverges from the attached commercial document.",
+        };
+      }
+
       term.guard = {
         id: `guard-${item.id}`,
         headlineA: item.guardHeadlineA || item.titleA,
         headlineB: item.guardHeadlineB || item.titleB,
         whyA: item.guardWhyA || "Potential cross-language ambiguity detected.",
         whyB: item.guardWhyB || "Potential cross-language ambiguity detected.",
-        riskProbability: 0.75,
-        confidence: 0.85,
+        riskProbability: 0.78,
+        confidence: 0.86,
         category: item.category,
+        documentContradiction,
         options: item.options.slice(0, 2),
       };
     }
@@ -325,6 +474,15 @@ const DECISION_SIGNALS_META: Record<
     falseDescription:
       "Both parties share the exact same concrete understanding of the obligation with no hidden semantic gap.",
   },
+  document_contradiction: {
+    label: "Spoken vs. Document Conflict",
+    instructions:
+      "Does any spoken statement or assumption contradict a written clause in the attached Reference Document?",
+    trueDescription:
+      "A speaker assumes shipping, customs, IP ownership, revision counts, utilities, or refunds that directly conflict with the written quote or contract.",
+    falseDescription:
+      "Spoken statements align with the written Reference Document (or all conflicts are explicitly marked LOCKED/RESOLVED).",
+  },
   delivery_incoterm_risk: {
     label: "Delivery & Liability Ambiguity",
     instructions:
@@ -343,15 +501,6 @@ const DECISION_SIGNALS_META: Record<
     falseDescription:
       "Currency, payment milestones, and deposit/cancellation rules are explicitly confirmed by both parties.",
   },
-  timeline_mismatch: {
-    label: "Deadline & Schedule Mismatch",
-    instructions:
-      "Could Party A and Party B reasonably expect different dates, milestones, or turnaround times?",
-    trueDescription:
-      "Deadlines depend on unstated triggers, ambiguous timeframes, or conflicting expectations.",
-    falseDescription:
-      "Dates, milestones, and trigger events are unambiguous and aligned.",
-  },
   hidden_cost_scope_trap: {
     label: "Unspoken Cost / Scope / IP Trap",
     instructions:
@@ -369,12 +518,23 @@ export async function auditNegotiationDecisions(params: {
   partyBLang: string;
   utterances: Utterance[];
   terms: BilingualTerm[];
+  referenceDocument?: ReferenceDocument | null;
 }): Promise<CalibratedAudit> {
   const started = Date.now();
   const ai = new GoogleGenAI({
     apiKey: params.apiKey,
     httpOptions: { apiVersion: "v1beta" },
   });
+
+  const docSummary = params.referenceDocument
+    ? [
+        `Reference Document (${params.referenceDocument.fileName}):`,
+        ...params.referenceDocument.clauses.map(
+          (c) => `  [${c.section}] ${c.verbatim}`,
+        ),
+        "",
+      ].join("\n")
+    : "";
 
   const transcriptBlock = params.utterances
     .map(
@@ -395,8 +555,9 @@ export async function auditNegotiationDecisions(params: {
     .join("\n");
 
   const sharedInput = [
-    "Cross-language commercial negotiation state to audit for hidden misunderstanding risk:",
+    "Cross-language commercial negotiation state to audit for hidden misunderstanding and spoken-vs-document contradiction risk:",
     "",
+    docSummary,
     "Spoken turns:",
     transcriptBlock || "(No spoken turns yet)",
     "",
@@ -421,10 +582,10 @@ export async function auditNegotiationDecisions(params: {
     instructions: "Which commercial dispute risk is the single most urgent to clarify right now?",
     criteria: {
       none_clear: "All material terms are explicitly locked and unambiguous; no urgent dispute risk remains.",
+      document_conflict: "Spoken expectation directly contradicts a clause in the attached commercial document.",
       delivery_logistics: "Shipping, customs duties, Incoterms, or dispatch-vs-arrival confusion.",
       payment_deposit: "Currency, deposit refundability, payment timing, or cancellation terms.",
       scope_ip_extras: "Scope boundaries, revision limits, IP transfer timing, or unspoken utility/extra costs.",
-      timeline_expectation: "Conflicting expectations around deadlines or delivery dates.",
     },
   };
 
@@ -432,11 +593,11 @@ export async function auditNegotiationDecisions(params: {
     type: "score",
     instructions: "How safe is it for both parties to sign and lock this cross-language accord right now without future dispute?",
     criteria: [
-      "Critical dispute risk: major unspoken contradiction or translation drift will almost certainly cause a costly dispute.",
+      "Critical dispute risk: major unspoken contradiction or spoken-vs-document conflict will almost certainly cause a costly dispute.",
       "High ambiguity: at least one core obligation (delivery, payment, or scope) is interpreted differently by each side.",
       "Moderate risk: basic numbers align, but key conditions (refunds, duties, or limits) still need explicit confirmation.",
       "Mostly clear: main obligations align with only minor clarifications helpful.",
-      "Verified safe: all material obligations, responsibilities, and edge cases are explicitly aligned in both languages.",
+      "Verified safe: all material obligations, written clauses, and edge cases are explicitly aligned in both languages.",
     ],
   };
 
@@ -454,8 +615,6 @@ export async function auditNegotiationDecisions(params: {
       choice?: string;
       score?: number;
       confidence?: number;
-      probabilities?: Record<string, number>;
-      legend?: Record<string, string>;
     }
   >;
 
@@ -513,6 +672,272 @@ export async function auditNegotiationDecisions(params: {
     inputTokens: usage?.total_input_tokens ?? 0,
     outputTokens: usage?.total_output_tokens ?? 0,
     model: DECISION_MODEL,
+    latencyMs: Date.now() - started,
+  };
+}
+
+/**
+ * Live Financial Exposure & Landed-Cost Calculator grounded with Google Search via gemini-helium.
+ */
+const EXPOSURE_SCHEMA = {
+  type: "object",
+  properties: {
+    currency: { type: "string", description: "Always USD unless explicitly denominated otherwise." },
+    dealTotal: { type: "number" },
+    atRiskAmount: { type: "number", description: "Total estimated dollar amount exposed by the unresolved ambiguities/contradictions." },
+    percentOfDeal: { type: "number", description: "Percentage of total deal value at risk (0 to 100)." },
+    marginWarning: { type: "string", description: "One crisp, concrete sentence explaining the real-world financial consequence if left unresolved." },
+    breakdown: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          label: { type: "string" },
+          estimatedAmount: { type: "number" },
+          rationale: { type: "string" },
+        },
+        required: ["label", "estimatedAmount", "rationale"],
+      },
+    },
+  },
+  required: ["currency", "dealTotal", "atRiskAmount", "percentOfDeal", "marginWarning", "breakdown"],
+};
+
+export async function calculateFinancialExposure(params: {
+  apiKey: string;
+  dealTitle: string;
+  terms: BilingualTerm[];
+  referenceDocument?: ReferenceDocument | null;
+}): Promise<FinancialExposure | null> {
+  const activeDisputes = params.terms.filter(
+    (t) => t.status === "disputed" && t.guard && !t.guard.resolvedOptionId,
+  );
+  if (activeDisputes.length === 0) return null;
+
+  const started = Date.now();
+  const ai = new GoogleGenAI({ apiKey: params.apiKey });
+
+  const disputeText = activeDisputes
+    .map((t) => {
+      const docNote = t.guard?.documentContradiction
+        ? ` | Document contradiction (${t.guard.documentContradiction.section}): ${t.guard.documentContradiction.conflictSummary}`
+        : "";
+      return `- [${t.category}] ${t.titleB}: ${t.valueB} | Ambiguity: ${t.guard?.whyB}${docNote}`;
+    })
+    .join("\n");
+
+  const prompt = [
+    `Calculate the realistic commercial financial exposure (in USD) of the unresolved ambiguities in this cross-border deal: "${params.dealTitle}".`,
+    params.referenceDocument
+      ? `Reference document declared value: ${params.referenceDocument.currency} ${params.referenceDocument.declaredDealValue}. Summary: ${params.referenceDocument.summary}`
+      : "",
+    "All current terms:",
+    params.terms.map((t) => `- ${t.titleB}: ${t.valueB}`).join("\n"),
+    "",
+    "Active unresolved disputes/contradictions:",
+    disputeText,
+    "",
+    "Use realistic 2026/2027 commercial market rates (e.g., ocean LCL freight Indonesia-to-US, US furniture customs duties, hourly studio design overage, Bali villa electricity/forfeited deposit) and return 2 to 4 concrete cost breakdown items whose sum equals atRiskAmount.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  let groundedWithSearch = true;
+  let sources: Array<{ title: string; url: string }> = [];
+  let rawText: string | null = null;
+
+  try {
+    // Attempt with live Google Search grounding first
+    const interaction = await ai.interactions.create({
+      model: COMPILER_MODEL,
+      input: prompt,
+      tools: [{ type: "google_search" }],
+      response_format: {
+        type: "text",
+        mime_type: "application/json",
+        schema: EXPOSURE_SCHEMA,
+      },
+    });
+    rawText = interaction.output_text ?? null;
+
+    const steps = (interaction as { steps?: Array<{ type?: string; result?: unknown }> }).steps ?? [];
+    for (const step of steps) {
+      if (step.type === "google_search_result" && Array.isArray(step.result)) {
+        for (const item of step.result as Array<{ title?: string; url?: string }>) {
+          if (item.title && item.url) {
+            sources.push({ title: item.title, url: item.url });
+          }
+        }
+      }
+    }
+    sources = sources.slice(0, 3);
+  } catch {
+    // Fallback to pure structured calculation if search grounding + JSON schema cannot combine on account tier
+    groundedWithSearch = false;
+    const interaction = await ai.interactions.create({
+      model: COMPILER_MODEL,
+      input: prompt,
+      response_format: {
+        type: "text",
+        mime_type: "application/json",
+        schema: EXPOSURE_SCHEMA,
+      },
+    });
+    rawText = interaction.output_text ?? null;
+  }
+
+  if (!rawText) return null;
+
+  const parsed = JSON.parse(rawText) as {
+    currency?: string;
+    dealTotal?: number;
+    atRiskAmount?: number;
+    percentOfDeal?: number;
+    marginWarning?: string;
+    breakdown?: FinancialExposure["breakdown"];
+  };
+
+  const dealTotal = Math.max(
+    1,
+    Number(parsed.dealTotal) || params.referenceDocument?.declaredDealValue || 7500,
+  );
+  const atRiskAmount = Math.max(0, Math.round(Number(parsed.atRiskAmount) || 0));
+  const percentOfDeal = Number(((atRiskAmount / dealTotal) * 100).toFixed(1));
+
+  return {
+    currency: parsed.currency || "USD",
+    dealTotal,
+    atRiskAmount,
+    percentOfDeal,
+    marginWarning:
+      parsed.marginWarning ||
+      "Unresolved ambiguity creates significant unexpected liability on this order.",
+    breakdown: (parsed.breakdown ?? []).slice(0, 4),
+    sources,
+    groundedWithSearch,
+    model: COMPILER_MODEL,
+    latencyMs: Date.now() - started,
+  };
+}
+
+/**
+ * Diplomatic Counter-Offer Voice Co-Pilot (gemini-helium + gemini-3.8-flash-lite-tts).
+ */
+const COUNTER_OFFER_SCHEMA = {
+  type: "object",
+  properties: {
+    stanceLabel: { type: "string" },
+    spokenForCounterparty: {
+      type: "string",
+      description:
+        "Polite, culturally fluent, commercially firm 2-sentence spoken counter-offer in Party B's language ready to be played aloud.",
+    },
+    meaningForOrigin: {
+      type: "string",
+      description: "Faithful back-translation in Party A's language so Party A knows exactly what is being proposed.",
+    },
+    revisedClauseA: { type: "string", description: "Updated concise binding clause text in Party A's language." },
+    revisedClauseB: { type: "string", description: "Updated concise binding clause text in Party B's language." },
+    projectedSavingsNote: { type: "string", description: "Short statement of how this counter-offer protects margin or eliminates ambiguity." },
+  },
+  required: [
+    "stanceLabel",
+    "spokenForCounterparty",
+    "meaningForOrigin",
+    "revisedClauseA",
+    "revisedClauseB",
+    "projectedSavingsNote",
+  ],
+};
+
+export async function generateDiplomaticCounterOffer(params: {
+  apiKey: string;
+  partyALang: string;
+  partyBLang: string;
+  partyAName: string;
+  partyBName: string;
+  term: BilingualTerm;
+  stance: CounterOfferStance;
+  exposure?: FinancialExposure | null;
+  synthesizeAudio?: boolean;
+}): Promise<CounterOfferDraft> {
+  const started = Date.now();
+  const ai = new GoogleGenAI({ apiKey: params.apiKey });
+
+  const langA = getLanguageLabel(params.partyALang);
+  const langB = getLanguageLabel(params.partyBLang);
+
+  const stanceGuide: Record<CounterOfferStance, string> = {
+    "protect-margin":
+      "Politely uphold Party A's original quoted margin and terms (e.g. FOB/revision cap/excluded utility), offering transparency and goodwill without absorbing hidden costs.",
+    "split-cost":
+      "Propose a fair 50/50 split or shared compromise (e.g. CIF / shared freight or 1 extra courtesy revision) to keep the deal moving while capping downside risk.",
+    "inclusive-upgrade":
+      "Offer the counterparty's preferred all-inclusive convenience (e.g. DDP door-to-door / extended revisions / inclusive utilities) at a transparently adjusted price that protects Party A's full margin.",
+  };
+
+  const prompt = [
+    `You are a diplomatic cross-border commercial advisor helping ${params.partyAName} (${langA}) respond to ${params.partyBName} (${langB}).`,
+    `Disputed term: ${params.term.titleB} — Current A: "${params.term.valueA}" | Current B: "${params.term.valueB}".`,
+    params.term.guard?.whyB ? `Ambiguity / trap: ${params.term.guard.whyB}` : "",
+    params.term.guard?.documentContradiction
+      ? `Written document (${params.term.guard.documentContradiction.section}): "${params.term.guard.documentContradiction.documentExcerpt}"`
+      : "",
+    params.exposure
+      ? `Estimated financial exposure at stake: ${params.exposure.currency} ${params.exposure.atRiskAmount} (${params.exposure.percentOfDeal}% of deal value).`
+      : "",
+    `Chosen negotiation stance: ${params.stance} — ${stanceGuide[params.stance]}`,
+    "",
+    `Draft a respectful, crisp 2-sentence spoken counter-offer in ${langB} (spokenForCounterparty), its faithful explanation in ${langA} (meaningForOrigin), and clean binding clause wording in both languages.`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const interaction = await ai.interactions.create({
+    model: COMPILER_MODEL,
+    input: prompt,
+    response_format: {
+      type: "text",
+      mime_type: "application/json",
+      schema: COUNTER_OFFER_SCHEMA,
+    },
+  });
+
+  const rawText = interaction.output_text;
+  if (!rawText) {
+    throw new Error("Gemini counter-offer generator returned an empty response.");
+  }
+
+  const parsed = JSON.parse(rawText) as {
+    stanceLabel: string;
+    spokenForCounterparty: string;
+    meaningForOrigin: string;
+    revisedClauseA: string;
+    revisedClauseB: string;
+    projectedSavingsNote: string;
+  };
+
+  const tts =
+    params.synthesizeAudio !== false
+      ? await synthesizeSpeechTurn({
+          apiKey: params.apiKey,
+          text: parsed.spokenForCounterparty,
+          languageCode: params.partyBLang,
+          side: "A",
+        })
+      : null;
+
+  return {
+    stance: params.stance,
+    stanceLabel: parsed.stanceLabel,
+    spokenForCounterparty: parsed.spokenForCounterparty,
+    meaningForOrigin: parsed.meaningForOrigin,
+    revisedClauseA: parsed.revisedClauseA,
+    revisedClauseB: parsed.revisedClauseB,
+    projectedSavingsNote: parsed.projectedSavingsNote,
+    audioBase64: tts?.audioBase64,
+    audioMimeType: tts?.mimeType,
+    model: COMPILER_MODEL,
     latencyMs: Date.now() - started,
   };
 }

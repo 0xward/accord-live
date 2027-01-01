@@ -23,7 +23,11 @@ import {
   type ArchivedAccord,
   type BilingualTerm,
   type CalibratedAudit,
+  type CounterOfferDraft,
+  type CounterOfferStance,
+  type FinancialExposure,
   type PartySide,
+  type ReferenceDocument,
   type RoomSnapshot,
   type TelemetryEntry,
   type Utterance,
@@ -49,6 +53,19 @@ function formatClock(iso: string): string {
   }
 }
 
+function formatMoney(amount: number, currency = "USD"): string {
+  const safeCurrency = /^[A-Z]{3}$/.test(currency) ? currency : "USD";
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: safeCurrency,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return `${currency} ${Math.round(amount).toLocaleString("en-US")}`;
+  }
+}
+
 export default function AccordStage() {
   const initialScenario = NEGOTIATION_SCENARIOS[0];
 
@@ -63,12 +80,21 @@ export default function AccordStage() {
   const [partyBLang, setPartyBLang] = useState<string>(initialScenario.partyBLang);
   const [rehearsalStep, setRehearsalStep] = useState<number>(0);
 
-  // Conversation & Accord state
+  // Conversation, Reference Document, Financial Exposure & Accord state
+  const [referenceDocument, setReferenceDocument] = useState<ReferenceDocument | null>(
+    initialScenario.referenceDocument,
+  );
+  const [docExpanded, setDocExpanded] = useState<boolean>(false);
+  const [ingestingDoc, setIngestingDoc] = useState<boolean>(false);
   const [utterances, setUtterances] = useState<Utterance[]>([]);
   const [terms, setTerms] = useState<BilingualTerm[]>([]);
   const [audit, setAudit] = useState<CalibratedAudit | null>(null);
+  const [exposure, setExposure] = useState<FinancialExposure | null>(null);
   const [peakRisk, setPeakRisk] = useState<number>(0);
+  const [protectedAmount, setProtectedAmount] = useState<number>(0);
   const [telemetry, setTelemetry] = useState<TelemetryEntry[]>([]);
+  const [counterDrafts, setCounterDrafts] = useState<Record<string, CounterOfferDraft>>({});
+  const [draftingCounterKey, setDraftingCounterKey] = useState<string | null>(null);
 
   // Interactive audio & inputs
   const [voiceOutputEnabled, setVoiceOutputEnabled] = useState<boolean>(true);
@@ -110,6 +136,7 @@ export default function AccordStage() {
 
   const liveSessionRef = useRef<LiveTranslateSession | null>(null);
   const suppressSyncRef = useRef<boolean>(false);
+  const docInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeScenario = useMemo(
     () => (scenarioId === "custom" ? null : getScenarioById(scenarioId)),
@@ -184,6 +211,7 @@ export default function AccordStage() {
         if (
           snapshot.utterances.length === 0 &&
           snapshot.terms.length === 0 &&
+          !snapshot.referenceDocument &&
           activeDeviceSide === "BOTH"
         ) {
           return;
@@ -195,10 +223,17 @@ export default function AccordStage() {
         setPartyAName(snapshot.partyAName);
         setPartyBName(snapshot.partyBName);
         setScenarioId(snapshot.scenarioId);
+        if (snapshot.referenceDocument !== undefined) {
+          setReferenceDocument(snapshot.referenceDocument);
+        }
         setUtterances(snapshot.utterances);
         setTerms(snapshot.terms);
         setAudit(snapshot.audit);
+        if (snapshot.exposure !== undefined) {
+          setExposure(snapshot.exposure);
+        }
         setPeakRisk(snapshot.peakRisk);
+        setProtectedAmount(snapshot.protectedAmount ?? 0);
         setTimeout(() => {
           suppressSyncRef.current = false;
         }, 120);
@@ -223,10 +258,16 @@ export default function AccordStage() {
         partyAName: override?.partyAName ?? partyAName,
         partyBName: override?.partyBName ?? partyBName,
         scenarioId: override?.scenarioId ?? scenarioId,
+        referenceDocument:
+          override?.referenceDocument !== undefined
+            ? override.referenceDocument
+            : referenceDocument,
         utterances: override?.utterances ?? utterances,
         terms: override?.terms ?? terms,
         audit: override?.audit !== undefined ? override.audit : audit,
+        exposure: override?.exposure !== undefined ? override.exposure : exposure,
         peakRisk: override?.peakRisk ?? peakRisk,
+        protectedAmount: override?.protectedAmount ?? protectedAmount,
         locked: override?.locked ?? false,
         updatedAt: new Date().toISOString(),
       };
@@ -248,10 +289,13 @@ export default function AccordStage() {
       partyAName,
       partyBName,
       scenarioId,
+      referenceDocument,
       utterances,
       terms,
       audit,
+      exposure,
       peakRisk,
+      protectedAmount,
     ],
   );
 
@@ -287,6 +331,7 @@ export default function AccordStage() {
           headers,
           body: JSON.stringify({
             side: params.side,
+            dealTitle: title,
             partyALang,
             partyBLang,
             partyAName,
@@ -297,6 +342,7 @@ export default function AccordStage() {
             synthesizeAudio: voiceOutputEnabled && params.mode !== "live-voice",
             priorUtterances: utterances.map((u) => ({ ...u, audioBase64: undefined })),
             existingTerms: terms,
+            referenceDocument,
           }),
         });
 
@@ -304,6 +350,7 @@ export default function AccordStage() {
           utterance?: Utterance;
           terms?: BilingualTerm[];
           audit?: CalibratedAudit;
+          exposure?: FinancialExposure | null;
           telemetry?: TelemetryEntry[];
           error?: string;
         };
@@ -314,10 +361,12 @@ export default function AccordStage() {
 
         const nextUtterances = [...utterances, payload.utterance];
         const nextPeak = Math.max(peakRisk, payload.audit.overallRisk);
+        const nextExposure = payload.exposure !== undefined ? payload.exposure : exposure;
 
         setUtterances(nextUtterances);
         setTerms(payload.terms);
         setAudit(payload.audit);
+        setExposure(nextExposure);
         setPeakRisk(nextPeak);
         if (payload.telemetry?.length) {
           setTelemetry((prev) => [...payload.telemetry!, ...prev].slice(0, 24));
@@ -327,6 +376,7 @@ export default function AccordStage() {
           utterances: nextUtterances,
           terms: payload.terms,
           audit: payload.audit,
+          exposure: nextExposure,
           peakRisk: nextPeak,
         });
 
@@ -347,6 +397,7 @@ export default function AccordStage() {
     [
       ensureApiKeyAvailable,
       customApiKey,
+      title,
       partyALang,
       partyBLang,
       partyAName,
@@ -354,6 +405,8 @@ export default function AccordStage() {
       voiceOutputEnabled,
       utterances,
       terms,
+      referenceDocument,
+      exposure,
       peakRisk,
       broadcastRoomState,
     ],
@@ -446,11 +499,35 @@ export default function AccordStage() {
     }
   };
 
-  const handleResolveGuard = async (termId: string, optionId: string) => {
+  const handleResolveGuard = async (
+    termId: string,
+    optionId: string,
+    custom?: {
+      customValueA: string;
+      customValueB: string;
+      counterUtterance?: Utterance;
+    },
+  ) => {
     if (!ensureApiKeyAvailable()) return;
     setResolvingKey(`${termId}:${optionId}`);
     setErrorBanner(null);
     setSavedAccordId(null);
+
+    const previousAtRisk = exposure?.atRiskAmount ?? 0;
+    const nextUtterances = custom?.counterUtterance
+      ? [...utterances, custom.counterUtterance]
+      : utterances;
+
+    if (custom?.counterUtterance) {
+      setUtterances(nextUtterances);
+      if (voiceOutputEnabled && custom.counterUtterance.audioBase64) {
+        void playBase64Audio(
+          custom.counterUtterance.audioBase64,
+          custom.counterUtterance.audioMimeType || "audio/wav",
+          setLevelB,
+        );
+      }
+    }
 
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -464,16 +541,21 @@ export default function AccordStage() {
         body: JSON.stringify({
           termId,
           optionId,
+          customValueA: custom?.customValueA,
+          customValueB: custom?.customValueB,
+          dealTitle: title,
           partyALang,
           partyBLang,
-          utterances: utterances.map((u) => ({ ...u, audioBase64: undefined })),
+          utterances: nextUtterances.map((u) => ({ ...u, audioBase64: undefined })),
           terms,
+          referenceDocument,
         }),
       });
 
       const payload = (await response.json()) as {
         terms?: BilingualTerm[];
         audit?: CalibratedAudit;
+        exposure?: FinancialExposure | null;
         telemetry?: TelemetryEntry;
         error?: string;
       };
@@ -482,21 +564,205 @@ export default function AccordStage() {
         throw new Error(payload.error || "Failed to re-verify resolved term.");
       }
 
+      const nextExposure = payload.exposure !== undefined ? payload.exposure : null;
+      const nextAtRisk = nextExposure?.atRiskAmount ?? 0;
+      const deltaProtected = Math.max(0, previousAtRisk - nextAtRisk);
+      const nextProtected = protectedAmount + deltaProtected;
+
       setTerms(payload.terms);
       setAudit(payload.audit);
+      setExposure(nextExposure);
+      setProtectedAmount(nextProtected);
+      setCounterDrafts((prev) => {
+        const copy = { ...prev };
+        delete copy[termId];
+        return copy;
+      });
       if (payload.telemetry) {
         setTelemetry((prev) => [payload.telemetry!, ...prev].slice(0, 24));
       }
 
       void broadcastRoomState({
+        utterances: nextUtterances,
         terms: payload.terms,
         audit: payload.audit,
+        exposure: nextExposure,
+        protectedAmount: nextProtected,
       });
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : "Resolution failed.");
     } finally {
       setResolvingKey(null);
     }
+  };
+
+  const handleUploadDocument = async (file: File) => {
+    if (!ensureApiKeyAvailable()) return;
+    if (file.size > 7 * 1024 * 1024) {
+      setErrorBanner("Please upload a commercial document smaller than 7 MB.");
+      return;
+    }
+
+    setIngestingDoc(true);
+    setErrorBanner(null);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (customApiKey.trim()) {
+        headers["x-gemini-api-key"] = customApiKey.trim();
+      }
+
+      const isText =
+        file.type.startsWith("text/") ||
+        file.name.toLowerCase().endsWith(".txt") ||
+        file.name.toLowerCase().endsWith(".md");
+
+      let payloadBody: Record<string, string>;
+      if (isText) {
+        const textContent = await file.text();
+        payloadBody = {
+          fileName: file.name,
+          mimeType: file.type || "text/plain",
+          textContent,
+        };
+      } else {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = () => reject(new Error("Could not read file."));
+          reader.readAsDataURL(file);
+        });
+        const base64Data = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
+        payloadBody = {
+          fileName: file.name,
+          mimeType: file.type || "application/pdf",
+          base64Data,
+        };
+      }
+
+      const response = await fetch("/api/accord/ingest-document", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payloadBody),
+      });
+
+      const payload = (await response.json()) as {
+        document?: ReferenceDocument;
+        telemetry?: TelemetryEntry;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.document) {
+        throw new Error(payload.error || "Failed to parse commercial document.");
+      }
+
+      setReferenceDocument(payload.document);
+      setDocExpanded(true);
+      if (payload.telemetry) {
+        setTelemetry((prev) => [payload.telemetry!, ...prev].slice(0, 24));
+      }
+      void broadcastRoomState({ referenceDocument: payload.document });
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : "Could not ingest reference document.",
+      );
+    } finally {
+      setIngestingDoc(false);
+      if (docInputRef.current) {
+        docInputRef.current.value = "";
+      }
+    }
+  };
+
+  const handleDraftCounterOffer = async (
+    term: BilingualTerm,
+    stance: CounterOfferStance,
+  ) => {
+    if (!ensureApiKeyAvailable()) return;
+    setDraftingCounterKey(`${term.id}:${stance}`);
+    setErrorBanner(null);
+
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (customApiKey.trim()) {
+        headers["x-gemini-api-key"] = customApiKey.trim();
+      }
+
+      const response = await fetch("/api/accord/counter-offer", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          partyALang,
+          partyBLang,
+          partyAName,
+          partyBName,
+          term,
+          stance,
+          exposure,
+          synthesizeAudio: voiceOutputEnabled,
+        }),
+      });
+
+      const payload = (await response.json()) as {
+        draft?: CounterOfferDraft;
+        telemetry?: TelemetryEntry;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.draft) {
+        throw new Error(payload.error || "Could not draft diplomatic counter-offer.");
+      }
+
+      setCounterDrafts((prev) => ({ ...prev, [term.id]: payload.draft! }));
+      if (payload.telemetry) {
+        setTelemetry((prev) => [payload.telemetry!, ...prev].slice(0, 24));
+      }
+      if (voiceOutputEnabled && payload.draft.audioBase64) {
+        void playBase64Audio(
+          payload.draft.audioBase64,
+          payload.draft.audioMimeType || "audio/wav",
+          setLevelB,
+        );
+      }
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : "Counter-offer generation failed.",
+      );
+    } finally {
+      setDraftingCounterKey(null);
+    }
+  };
+
+  const handlePlayCounterAudio = (draft: CounterOfferDraft) => {
+    if (!draft.audioBase64) return;
+    void playBase64Audio(
+      draft.audioBase64,
+      draft.audioMimeType || "audio/wav",
+      setLevelB,
+    );
+  };
+
+  const handleCommitCounterOffer = async (
+    term: BilingualTerm,
+    draft: CounterOfferDraft,
+  ) => {
+    const counterUtterance: Utterance = {
+      id: `utt-counter-${Date.now()}`,
+      side: "A",
+      sourceLang: partyALang,
+      targetLang: partyBLang,
+      originalText: draft.meaningForOrigin,
+      translatedText: draft.spokenForCounterparty,
+      timestamp: new Date().toISOString(),
+      mode: "counter-offer",
+      audioBase64: draft.audioBase64,
+      audioMimeType: draft.audioMimeType,
+    };
+
+    await handleResolveGuard(term.id, `counter:${draft.stance}`, {
+      customValueA: draft.revisedClauseA,
+      customValueB: draft.revisedClauseB,
+      counterUtterance,
+    });
   };
 
   const selectScenario = (nextId: string) => {
@@ -509,7 +775,11 @@ export default function AccordStage() {
     setUtterances([]);
     setTerms([]);
     setAudit(null);
+    setExposure(null);
     setPeakRisk(0);
+    setProtectedAmount(0);
+    setCounterDrafts({});
+    setDocExpanded(false);
     setRehearsalStep(0);
 
     if (nextId === "custom") {
@@ -517,6 +787,7 @@ export default function AccordStage() {
       setTitle("Untitled Bilateral Accord");
       setPartyAName("Party A");
       setPartyBName("Party B");
+      setReferenceDocument(null);
       return;
     }
 
@@ -527,6 +798,7 @@ export default function AccordStage() {
     setPartyBName(sc.partyBName);
     setPartyALang(sc.partyALang);
     setPartyBLang(sc.partyBLang);
+    setReferenceDocument(sc.referenceDocument);
   };
 
   const playNextRehearsalTurn = async () => {
@@ -816,7 +1088,7 @@ export default function AccordStage() {
           </div>
 
           {/* CENTER CALIBRATED RISK DIAL */}
-          <div className="flex flex-col items-center justify-center bg-[var(--paper-tint)]/65 px-5 py-4 text-center">
+          <div className="flex flex-col items-center justify-center bg-[var(--paper-tint)]/65 px-4 py-4 text-center">
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-faint)]">
               Drift Risk
             </p>
@@ -831,20 +1103,36 @@ export default function AccordStage() {
             >
               {audit ? `${currentRiskPct}%` : "——"}
             </p>
-            <p className="mt-1 font-serif text-xs italic text-[var(--ink-muted)]">
-              {audit
-                ? peakRiskPct > currentRiskPct + 8
-                  ? `down from ${peakRiskPct}% peak`
-                  : audit.readinessLabel
-                : `${partyALang.toUpperCase()} ⇄ ${partyBLang.toUpperCase()}`}
-            </p>
+            {exposure && exposure.atRiskAmount > 0 ? (
+              <p className="mt-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--vermilion)] tabular">
+                {formatMoney(exposure.atRiskAmount, exposure.currency)} at risk
+              </p>
+            ) : protectedAmount > 0 ? (
+              <p className="mt-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--forest)] tabular">
+                {formatMoney(
+                  protectedAmount,
+                  exposure?.currency ?? referenceDocument?.currency ?? "USD",
+                )}{" "}
+                protected ✓
+              </p>
+            ) : (
+              <p className="mt-1 font-serif text-xs italic text-[var(--ink-muted)]">
+                {audit
+                  ? peakRiskPct > currentRiskPct + 8
+                    ? `down from ${peakRiskPct}% peak`
+                    : audit.readinessLabel
+                  : `${partyALang.toUpperCase()} ⇄ ${partyBLang.toUpperCase()}`}
+              </p>
+            )}
             {audit && (
               <button
                 type="button"
                 onClick={() => setSignalsExpanded((v) => !v)}
                 className="mt-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink)] underline decoration-[var(--rule-strong)] underline-offset-4 hover:decoration-[var(--ink)]"
               >
-                {signalsExpanded ? "Hide Matrix" : "5 Signals ▾"}
+                {signalsExpanded
+                  ? "Hide Matrix"
+                  : `${audit.signals.length} Signals ▾`}
               </button>
             )}
           </div>
@@ -957,7 +1245,7 @@ export default function AccordStage() {
         {/* Expandable Calibrated Signal Strip (inline inside console, zero dashboard cards) */}
         {signalsExpanded && audit && (
           <div className="border-t border-[var(--rule)] bg-[var(--paper-tint)]/55">
-            <div className="mx-auto grid max-w-[1440px] gap-4 px-5 py-3.5 sm:grid-cols-5 sm:px-8">
+            <div className="mx-auto grid max-w-[1440px] gap-4 px-5 py-3.5 sm:grid-cols-3 lg:grid-cols-6 sm:px-8">
               {audit.signals.map((sig) => (
                 <div key={sig.key} className="space-y-0.5">
                   <p className="text-[11px] font-medium text-[var(--ink)]">{sig.label}</p>
@@ -1013,9 +1301,101 @@ export default function AccordStage() {
               >
                 {activeGuards.length > 0
                   ? `Review (${activeGuards.length} Redline)`
-                  : "Export Verified Accord →"}
+                  : "Seal & Export Accord →"}
               </button>
             </div>
+          </div>
+
+          {/* Upgrade 1: Attached Commercial Reference Document Strip (Spoken-vs-Document Ground Truth) */}
+          <div className="border-b border-[var(--rule)] py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                {referenceDocument ? (
+                  <p className="truncate font-mono text-[11px] text-[var(--ink-muted)]">
+                    <span className="uppercase tracking-[0.14em] text-[var(--ink)]">
+                      Ref Document:{" "}
+                    </span>
+                    <span className="font-medium text-[var(--ink)]">
+                      {referenceDocument.fileName}
+                    </span>
+                    <span className="mx-2 text-[var(--rule-strong)]">·</span>
+                    <span>
+                      {formatMoney(
+                        referenceDocument.declaredDealValue,
+                        referenceDocument.currency,
+                      )}
+                    </span>
+                    <span className="mx-2 text-[var(--rule-strong)]">·</span>
+                    <span>{referenceDocument.clauses.length} binding clauses indexed</span>
+                  </p>
+                ) : (
+                  <p className="font-mono text-[11px] text-[var(--ink-faint)]">
+                    No commercial quote or contract attached — upload a PDF, photo, or TXT to catch spoken contradictions.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-4 font-mono text-[10px] uppercase tracking-[0.14em]">
+                {referenceDocument && (
+                  <button
+                    type="button"
+                    onClick={() => setDocExpanded((v) => !v)}
+                    className="text-[var(--ink)] underline decoration-[var(--rule-strong)] underline-offset-4 hover:decoration-[var(--ink)]"
+                  >
+                    {docExpanded ? "Hide Clauses" : "Inspect Clauses ▾"}
+                  </button>
+                )}
+                <input
+                  ref={docInputRef}
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.md,application/pdf,image/*,text/plain"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void handleUploadDocument(file);
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={ingestingDoc}
+                  onClick={() => docInputRef.current?.click()}
+                  className="border border-[var(--rule-strong)] px-2.5 py-1 text-[var(--ink)] transition hover:border-[var(--ink)] disabled:opacity-45"
+                >
+                  {ingestingDoc ? "Indexing…" : "Upload PDF / Photo"}
+                </button>
+              </div>
+            </div>
+
+            {docExpanded && referenceDocument && (
+              <div className="mt-3 border border-[var(--rule)] bg-[var(--paper)] px-4 py-3">
+                <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink)]">
+                    {referenceDocument.documentType}:{" "}
+                  </span>
+                  {referenceDocument.summary}
+                </p>
+                <div className="mt-2.5 divide-y divide-[var(--rule)] border-t border-[var(--rule)]">
+                  {referenceDocument.clauses.map((clause, idx) => (
+                    <div
+                      key={`${clause.section}-${idx}`}
+                      className="grid gap-2 py-2 text-xs sm:grid-cols-[120px_1fr]"
+                    >
+                      <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-faint)]">
+                        {clause.section} · {clause.topic}
+                      </span>
+                      <div>
+                        <p className="font-serif text-[13px] text-[var(--ink)]">
+                          “{clause.verbatim}”
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                          {clause.implication}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Guided Rehearsal Cue — Clean Inline Editorial Strip (Not a Floating Bar!) */}
@@ -1044,7 +1424,7 @@ export default function AccordStage() {
           {/* Live Processing Line */}
           {processingSide && (
             <div className="mt-4 border-b border-[var(--rule)] py-3 font-mono text-xs text-[var(--ink-muted)]">
-              ● Interpreting Side {processingSide}, typesetting bilingual clauses, and calibrating misunderstanding probabilities…
+              ● Interpreting Side {processingSide}, cross-checking attached contract, grounding financial exposure, and calibrating drift probabilities…
             </div>
           )}
 
@@ -1059,11 +1439,11 @@ export default function AccordStage() {
           {/* Clauses + Inline Vermilion Redlines */}
           <div className="flex-1">
             {terms.length === 0 && !processingSide ? (
-              <div className="py-14">
+              <div className="py-12">
                 <p className="max-w-xl font-serif text-2xl font-normal leading-snug text-[var(--ink)]">
-                  Speak in your own language. Every binding commitment is typeset
-                  here in both languages—and any hidden translation trap is
-                  redlined before either side agrees.
+                  Speak in your own language. Every commitment is cross-checked
+                  against the attached commercial document, priced for hidden
+                  exposure, and redlined before either side agrees.
                 </p>
                 {activeScenario && (
                   <p className="mt-4 max-w-xl text-sm leading-relaxed text-[var(--ink-muted)]">
@@ -1077,17 +1457,29 @@ export default function AccordStage() {
             ) : (
               <div>
                 {/* Active Redlines First */}
-                {activeGuards.map((term, idx) => (
-                  <DisputeGuardCard
-                    key={term.id}
-                    term={term}
-                    clauseIndex={idx}
-                    partyALangLabel={langLabel(partyALang)}
-                    partyBLangLabel={langLabel(partyBLang)}
-                    resolvingOptionId={resolvingKey}
-                    onResolve={handleResolveGuard}
-                  />
-                ))}
+                {activeGuards.map((term, idx) => {
+                  const draftingForTerm =
+                    draftingCounterKey?.startsWith(`${term.id}:`)
+                      ? (draftingCounterKey.slice(term.id.length + 1) as CounterOfferStance)
+                      : null;
+                  return (
+                    <DisputeGuardCard
+                      key={term.id}
+                      term={term}
+                      clauseIndex={idx}
+                      partyALangLabel={langLabel(partyALang)}
+                      partyBLangLabel={langLabel(partyBLang)}
+                      exposure={exposure}
+                      resolvingOptionId={resolvingKey}
+                      counterDraft={counterDrafts[term.id] ?? null}
+                      draftingStance={draftingForTerm}
+                      onResolve={(tId, optId) => void handleResolveGuard(tId, optId)}
+                      onDraftCounterOffer={(t, stance) => void handleDraftCounterOffer(t, stance)}
+                      onPlayCounterAudio={handlePlayCounterAudio}
+                      onCommitCounterOffer={(t, draft) => void handleCommitCounterOffer(t, draft)}
+                    />
+                  );
+                })}
 
                 {/* Clean Hairline Bilingual Clause Rows */}
                 {terms
@@ -1159,7 +1551,7 @@ export default function AccordStage() {
               <p className="font-serif text-sm italic leading-relaxed text-[var(--ink-faint)]">
                 No dialogue recorded yet. Press either record button above to
                 speak live, or step through the rehearsal cue to watch live
-                translation and Dispute Guard interception.
+                translation, document cross-checking, and Dispute Guard interception.
               </p>
             ) : (
               utterances.map((u, idx) => {
@@ -1173,6 +1565,9 @@ export default function AccordStage() {
                       <span className="font-medium text-[var(--ink)]">
                         {String(idx + 1).padStart(2, "0")} · {speaker} ({u.sourceLang.toUpperCase()} →{" "}
                         {u.targetLang.toUpperCase()})
+                        {u.mode === "counter-offer" && (
+                          <span className="ml-2 text-[var(--forest)]">· Counter-Offer</span>
+                        )}
                       </span>
                       <span className="text-[var(--ink-faint)] tabular">
                         {formatClock(u.timestamp)}
@@ -1200,9 +1595,12 @@ export default function AccordStage() {
         partyBName={partyBName}
         partyALangLabel={langLabel(partyALang)}
         partyBLangLabel={langLabel(partyBLang)}
+        referenceDocument={referenceDocument}
         terms={terms}
         audit={audit}
+        exposure={exposure}
         peakRisk={peakRisk}
+        protectedAmount={protectedAmount}
         savingToArchive={savingToArchive}
         savedAccordId={savedAccordId}
         authFallbackUrl={authFallbackUrl}

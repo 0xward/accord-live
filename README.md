@@ -8,6 +8,10 @@
 - **Demo Video (01:50):** [Watch on YouTube](https://youtu.be/Hc_llimHtwI)
 - **Hackathon:** Google DeepMind × Cerebral Valley — *Build the Future with the Gemini API* (Dec 31, 2026 – Jan 10, 2027)
 
+[![Watch AccordLive Official Demo Video (01:50)](docs/screenshots/00-demo-video-cover.jpg)](https://youtu.be/Hc_llimHtwI)
+
+*Click the video card above to watch the 01:50 official hackathon walkthrough on YouTube.*
+
 ![AccordLive Craft Export Gallery and Braun Acoustic Console](docs/screenshots/01-craft-gallery-stage.png)
 
 ---

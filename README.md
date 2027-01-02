@@ -5,6 +5,7 @@
 **Speak your language. Hear their voice. Catch every hidden ambiguity and contract contradiction before you shake on it.**
 
 - **Live Demo:** [https://accord-live.vercel.app](https://accord-live.vercel.app/)
+- **Demo Video (01:50):** [Watch on YouTube](https://youtu.be/Hc_llimHtwI)
 - **Hackathon:** Google DeepMind × Cerebral Valley — *Build the Future with the Gemini API* (Dec 31, 2026 – Jan 10, 2027)
 
 ![AccordLive Craft Export Gallery and Braun Acoustic Console](docs/screenshots/01-craft-gallery-stage.png)
